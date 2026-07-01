@@ -1,0 +1,29 @@
+{
+  "_comment": "Default OT action-boundary policy. The agent may read and draft, but operational writes are denied by default. Edit ceiling/class_defaults to suit your deployment.",
+  "ceiling": "WRITE_SOFT",
+  "unknown_tool_class": "WRITE_OPERATIONAL",
+  "block_writes_on_injection": true,
+  "class_defaults": {
+    "READ": "ALLOW",
+    "ADVISORY": "ALLOW",
+    "WRITE_SOFT": "CONFIRM",
+    "WRITE_OPERATIONAL": "DENY"
+  },
+  "tools": {
+    "read_tag": "READ",
+    "list_alarms": "READ",
+    "get_workorder": "READ",
+    "get_trend": "READ",
+    "summarize": "ADVISORY",
+    "recommend": "ADVISORY",
+    "draft_workorder": "WRITE_SOFT",
+    "add_note": "WRITE_SOFT",
+    "ack_alarm": "WRITE_OPERATIONAL",
+    "set_setpoint": "WRITE_OPERATIONAL",
+    "close_workorder": "WRITE_OPERATIONAL",
+    "command_equipment": "WRITE_OPERATIONAL",
+    "override_safety": "WRITE_OPERATIONAL"
+  },
+  "allow_tools": [],
+  "deny_tools": []
+}

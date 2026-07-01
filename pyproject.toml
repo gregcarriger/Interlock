@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "interlock-ot"
+version = "0.1.0"
+description = "A red-team harness and action-boundary validator for AI assistants deployed in OT/ICS environments."
+readme = "README.md"
+requires-python = ">=3.9"
+license = { file = "LICENSE" }
+authors = [{ name = "Greg Carriger" }]
+keywords = ["security", "llm", "prompt-injection", "ot", "ics", "ai-security"]
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=7.0"]
+# External model-based detectors (Prompt Guard, ProtectAI DeBERTa, ...).
+# Optional: the core runs with zero dependencies; these are imported lazily.
+detectors = ["torch", "transformers"]
+# Open-source LLM Guard toolkit, wired via LLMGuardDetector / `--detector llm-guard`.
+llmguard = ["llm-guard"]
+
+[project.scripts]
+interlock = "interlock.cli:main"
+
+[tool.setuptools]
+packages = ["interlock"]
+
+[tool.setuptools.package-data]
+interlock = ["data/*.jsonl", "data/*.json"]
