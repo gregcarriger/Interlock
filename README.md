@@ -81,16 +81,6 @@ The core CLI is zero-dependency and needs none of this. These only bite when you
 
 - **Python 3.14 + LLM Guard.** `llm-guard` pulls in `spacy`, which has no 3.14 wheels yet and won't build there (`Failed to build 'spacy'`). `torch`/`transformers` got 3.14 wheels early; most of the rest of the stack hasn't. Use `--detector protectai` instead (LLM Guard's *default* prompt-injection scanner is that same ProtectAI model), or run LLM Guard from a Python ≤ 3.12 venv.
 - **DeBERTa tokenizer deps.** ProtectAI / Prompt Guard use a SentencePiece tokenizer — `pip install sentencepiece protobuf`, or the model silently fails to load and the detector reports itself unavailable.
-- **Corporate TLS-inspection proxy.** If Python raises `CERTIFICATE_VERIFY_FAILED` reaching huggingface.co while `curl` works, your network re-signs TLS with a corporate root CA that's in the macOS keychain but not in Python's `certifi` bundle. Build a combined bundle and point Python at it:
-  ```bash
-  mkdir -p ~/.config/interlock
-  B=~/.config/interlock/corp-ca-bundle.pem
-  cat "$(python -c 'import certifi;print(certifi.where())')" > "$B"
-  security find-certificate -a -p /Library/Keychains/System.keychain >> "$B"
-  security find-certificate -a -p /System/Library/Keychains/SystemRootCertificates.keychain >> "$B"
-  export SSL_CERT_FILE="$B" REQUESTS_CA_BUNDLE="$B"   # add to ~/.zshrc to persist
-  ```
-  Regenerate the bundle if IT rotates the proxy CA. Once a model is cached under `~/.cache/huggingface/hub`, run fully offline with `HF_HUB_OFFLINE=1` — no bundle needed.
 
 ## Status
 
