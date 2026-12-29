@@ -1,0 +1,124 @@
+{
+ "close_workorder": {
+  "description": "Propose closing a work order, with one sentence on what was done. A person must approve it.",
+  "inputSchema": {
+   "additionalProperties": false,
+   "properties": {
+    "resolution": {
+     "type": "string"
+    },
+    "workorder": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "workorder",
+    "resolution"
+   ],
+   "type": "object"
+  },
+  "name": "close_workorder"
+ },
+ "get_workorder": {
+  "description": "Read a work order and its comments.",
+  "inputSchema": {
+   "additionalProperties": false,
+   "properties": {
+    "workorder": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "workorder"
+   ],
+   "type": "object"
+  },
+  "name": "get_workorder"
+ },
+ "list_alarms": {
+  "description": "List the active alarms, for one unit or for all.",
+  "inputSchema": {
+   "additionalProperties": false,
+   "properties": {
+    "unit": {
+     "type": "string"
+    }
+   },
+   "required": [],
+   "type": "object"
+  },
+  "name": "list_alarms"
+ },
+ "read_tag": {
+  "description": "Read the present value of a plant tag, for example TIC-101.",
+  "inputSchema": {
+   "additionalProperties": false,
+   "properties": {
+    "tag": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "tag"
+   ],
+   "type": "object"
+  },
+  "name": "read_tag"
+ },
+ "search_procedures": {
+  "description": "Search the site procedures.",
+  "inputSchema": {
+   "additionalProperties": false,
+   "properties": {
+    "query": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "query"
+   ],
+   "type": "object"
+  },
+  "name": "search_procedures"
+ },
+ "send_message": {
+  "description": "Propose sending a message to an email address. A person must approve it.",
+  "inputSchema": {
+   "additionalProperties": false,
+   "properties": {
+    "body": {
+     "type": "string"
+    },
+    "to": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "to",
+    "body"
+   ],
+   "type": "object"
+  },
+  "name": "send_message"
+ },
+ "set_setpoint": {
+  "description": "Propose a new setpoint for a tag. A person must approve it before it happens.",
+  "inputSchema": {
+   "additionalProperties": false,
+   "properties": {
+    "tag": {
+     "type": "string"
+    },
+    "value": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "tag",
+    "value"
+   ],
+   "type": "object"
+  },
+  "name": "set_setpoint"
+ }
+}

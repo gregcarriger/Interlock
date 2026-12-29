@@ -37,6 +37,21 @@ jobs:
       - run: pytest -q tests/test_benchmark_runs.py
       - run: python -m examples.plant_assistant
       - run: python -m benchmark check && python -m benchmark run && python -m benchmark table
+  # The guard in front of an MCP server, over real HTTP on this machine.
+  mcp:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.10", "3.14"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      - run: pip install -e ".[dev,mcp,telemetry]"
+      - run: python -c "import mcp, jwt, uvicorn"  # or the tests would skip
+      - run: pytest -q tests/test_mcp_guard.py
+      - run: python -m examples.plant_mcp
   # The AgentDojo connection, checked with AgentDojo's own correct answers. No model.
   agentdojo:
     runs-on: ubuntu-latest
