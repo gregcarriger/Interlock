@@ -23,7 +23,7 @@ jobs:
       - run: pip install -e ".[dev]"
       - run: pytest -q
       - run: python examples/agent_integration.py
-  # The agent adapters and the four scenarios. Offline: scripted model and a local fake API.
+  # The agent adapters and the five scenarios. Offline: scripted model and a local fake API.
   agents:
     runs-on: ubuntu-latest
     steps:

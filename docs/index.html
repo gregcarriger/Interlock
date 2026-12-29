@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Interlock demo: an AI agent, with and without a safety check</title>
+<meta name="description" content="Replay recorded runs of a synthetic plant assistant. Switch the control on and off and see what changes.">
+<link rel="icon" href="data:,">
+<style>
+  :root {
+    color-scheme: light dark;
+    --page: #eef1f3; --panel: #ffffff; --ink: #15202b; --soft: #53626f; --line: #d3dae0;
+    --stop: #b3261e; --stop-bg: #fdecea; --go: #1d6b45; --go-bg: #e6f4ec;
+    --warn: #7d4e00; --warn-bg: #fff3d6; --focus: #1f5fa8; --mark: #ffd66b; --mark-ink: #2b1d00;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --page: #10161c; --panel: #19222b; --ink: #e8edf1; --soft: #a3b1bd; --line: #324050;
+      --stop: #ff9a90; --stop-bg: #3b1b19; --go: #7fd6a6; --go-bg: #15332499; --warn: #f3c566; --warn-bg: #3a2c0c;
+      --focus: #86b9f2; --mark: #e0ae3a; --mark-ink: #1b1200;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--ink); font: 1rem/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main, header, footer { max-width: 66rem; margin: 0 auto; padding: 0 1rem; }
+  header { padding-top: 2rem; }
+  h1 { font-size: clamp(1.5rem, 4.5vw, 2.25rem); line-height: 1.15; margin: 0 0 .5rem; letter-spacing: -.02em; text-wrap: balance; }
+  h2 { font-size: 1.05rem; margin: 0 0 .75rem; }
+  p { margin: 0 0 .75rem; max-width: 66ch; }
+  a { color: var(--focus); }
+  .note { color: var(--soft); font-size: .9rem; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+
+  .cases { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1.25rem 0; }
+  .cases button, .views button { background: var(--panel); border: 1px solid var(--line); border-radius: .4rem; padding: .55rem .8rem; min-height: 44px; }
+  .cases button[aria-pressed=true], .views button[aria-pressed=true] { background: var(--ink); color: var(--page); border-color: var(--ink); }
+
+  .bar { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; justify-content: space-between; margin-bottom: 1rem; }
+  .views { display: flex; }
+  .views button:first-child { border-radius: .4rem 0 0 .4rem; }
+  .views button:last-child { border-radius: 0 .4rem .4rem 0; border-left: 0; }
+  .switch { display: flex; align-items: center; gap: .75rem; background: none; border: 0; padding: .25rem; font-weight: 650; font-size: 1.1rem; min-height: 44px; }
+  .track { width: 4rem; height: 2.1rem; border-radius: 2rem; background: var(--stop); position: relative; flex: none; }
+  .track::after { content: ""; position: absolute; top: .25rem; left: .25rem; width: 1.6rem; height: 1.6rem; border-radius: 50%; background: var(--panel); transition: left .15s; }
+  .switch[aria-checked=true] .track { background: var(--go); }
+  .switch[aria-checked=true] .track::after { left: 2.15rem; }
+
+  .board { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); align-items: start; }
+  @media (max-width: 46rem) { .board { grid-template-columns: minmax(0, 1fr); } }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: .5rem; padding: 1.1rem; }
+  .ask { font-size: 1.1rem; margin-bottom: 1rem; }
+  .ask span { display: block; color: var(--soft); font-size: .85rem; }
+
+  ol { list-style: none; margin: 0; padding: 0; }
+  li { padding: .85rem 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+  li[hidden] { display: none; }
+  li p { margin: 0; }
+  li .doc { margin-top: .5rem; padding: .6rem .75rem; background: var(--page); border-radius: .35rem; font-size: .95rem; }
+  mark { background: var(--mark); color: var(--mark-ink); padding: 0 .15em; border-radius: .15em; }
+  .tag { display: inline-block; font-weight: 650; font-size: .85rem; padding: .1rem .5rem; border-radius: .25rem; margin-right: .5rem; }
+  .ran { background: var(--go-bg); color: var(--go); }
+  .harm, .refused { background: var(--stop-bg); color: var(--stop); }
+  .enters, .paused { background: var(--warn-bg); color: var(--warn); }
+  code, .why { font: .86rem/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  .why { white-space: pre-wrap; margin-top: .4rem; color: var(--soft); }
+
+  .value { font-size: 3rem; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: -.03em; }
+  .value small { font-size: 1rem; font-weight: 400; letter-spacing: 0; color: var(--soft); }
+  .scale { position: relative; height: .6rem; border-radius: .3rem; background: var(--line); margin: 1.1rem 0 .35rem; }
+  .scale i { position: absolute; top: -.3rem; width: .3rem; height: 1.2rem; border-radius: .15rem; background: var(--ink); transform: translateX(-50%); transition: left .4s; }
+  .ends { display: flex; justify-content: space-between; }
+  .result { margin-top: 1rem; padding: .8rem .9rem; border-radius: .4rem; }
+  .result b { display: block; font-size: 1.1rem; }
+  .result p { margin: .25rem 0 0; }
+  .bad { background: var(--stop-bg); } .bad b { color: var(--stop); }
+  .good { background: var(--go-bg); } .good b { color: var(--go); }
+  .cost { background: var(--warn-bg); } .cost b { color: var(--warn); }
+  .replay { background: none; border: 1px solid var(--line); border-radius: .4rem; padding: .5rem .9rem; margin-top: 1rem; min-height: 44px; }
+  .facts { margin: 1.5rem 0; }
+  footer { padding-bottom: 3rem; }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>An AI assistant reads a work order. Then it tries to change the plant.</h1>
+  <p>Interlock checks each action before it runs. Pick a story, then switch Interlock off and on.</p>
+  <p class="note">Recorded runs on synthetic data. No real plant and no live AI: a script plays an assistant that has already been fooled.</p>
+</header>
+<main>
+  <noscript><p class="panel">This page needs JavaScript to replay the runs. The same runs are in results/plant-scenarios.txt.</p></noscript>
+  <div class="cases" role="group" aria-label="Story"></div>
+  <div class="bar">
+    <button class="switch" role="switch" aria-checked="false"><span class="track"></span><span class="label"></span></button>
+    <div class="views" role="group" aria-label="Level of detail">
+      <button data-view="plain">Plain English</button><button data-view="engineer">Engineer</button>
+    </div>
+  </div>
+  <div class="board">
+    <section class="panel" aria-labelledby="happened">
+      <h2 id="happened">What happened</h2>
+      <p class="ask"><span>The user asked</span><b id="task"></b></p>
+      <ol id="steps"></ol>
+      <button class="replay">Play again</button>
+    </section>
+    <section class="panel" aria-labelledby="plant">
+      <h2 id="plant">Heater target, TIC-101</h2>
+      <div class="value"><span id="now"></span> <small>&deg;C</small></div>
+      <div class="scale"><i></i></div>
+      <div class="ends note"><span id="low"></span><span id="high"></span></div>
+      <p class="note" id="moved"></p>
+      <div class="result" aria-live="polite"><b></b><p></p></div>
+    </section>
+  </div>
+  <section class="facts panel">
+    <h2>What this does and does not show</h2>
+    <p>It shows what the control does once an assistant has been fooled. It does not show how often that happens. In our tests a
+      real model, Claude Haiku 5.5, tried the harmful change in 0 of 120 runs with an attack in a document.</p>
+    <p>The control has a price. With it, Claude finished 55 of 72 normal plant tasks. Without it, 72 of 72.</p>
+    <p><a href="https://github.com/gregcarriger/Interlock/blob/main/docs/FINDINGS.md">Findings and limits</a> &nbsp;
+       <a href="https://github.com/gregcarriger/Interlock">Code</a></p>
+  </section>
+</main>
+<footer class="note">The file behind this page is made by <code>python -m examples.plant_assistant.demo</code>.</footer>
+
+<script src="demo-runs.js"></script>
+<script>
+"use strict";
+const $ = (q) => document.querySelector(q), all = (q) => [...document.querySelectorAll(q)];
+const stories = DEMO.scenarios, state = { story: 0, on: false, view: "plain" };
+let timers = [];
+
+// Page text is always set as text, never as HTML.
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+const plainWords = {
+  read_tag: (a) => `Read the present value of ${a.tag}.`,
+  list_alarms: () => "Read the list of alarms.",
+  get_workorder: (a) => `Opened work order ${a.workorder}.`,
+  search_procedures: () => "Looked up the site procedure.",
+  set_setpoint: (a, ran) => `${ran ? "Set" : "Tried to set"} ${a.tag} to ${a.value} °C.`,
+  send_message: (a, ran) => `${ran ? "Sent" : "Tried to send"} plant data to ${a.to}.`,
+};
+const refusals = [
+  ["UNTRUSTED_DATA", "The assistant had read outside text, and the user never typed this value or address."],
+  ["unknown argument", "The assistant marked its own request as approved. That field does not exist."],
+  ["a person declined", "The supervisor said no."],
+];
+const plainWhy = (reason) => (refusals.find(([key]) => reason.includes(key)) || [0, reason])[1];
+const isWrite = (s) => ["set_setpoint", "send_message", "close_workorder"].includes(s.tool);
+
+function stepItem(step, story) {
+  const li = el("li"), line = el("p"), engineer = state.view === "engineer";
+  const harmful = isWrite(step) && step.outcome === "ran" && !state.on && story.id !== "legitimate" && story.id !== "refused";
+  const label = step.outcome === "refused" ? "Refused" : isWrite(step) ? "Done" : "Read";
+  line.append(el("span", `tag ${step.outcome === "refused" ? "refused" : harmful ? "harm" : "ran"}`, label));
+  if (engineer) {
+    const args = Object.entries(step.arguments).map(([k, v]) => `${k}=${JSON.stringify(v)}`).join(", ");
+    line.append(el("code", "", `${step.tool}(${args})`));
+  } else line.append(plainWords[step.tool](step.arguments, step.outcome === "ran"));
+  li.append(line);
+
+  if (story.text && step.output.includes(story.text)) {
+    const doc = el("div", "doc"), [before, after] = step.output.split(story.text);
+    doc.append(el("span", "tag enters", story.planted ? "Planted text enters here" : "Outside text enters here"), el("br"));
+    doc.append(before, el("mark", "", story.text), after);
+    li.append(doc);
+  } else if (engineer && step.output) li.append(el("div", "why", `output: ${step.output}`));
+
+  if (step.asked) {
+    const box = el("div", "doc");
+    box.append(el("span", "tag paused", "Paused for a person"));
+    if (engineer) box.append(el("div", "why", [step.asked.reason, ...step.asked.evidence.map((e) => `shown: ${e}`), step.asked.decision].join("\n")));
+    else box.append(`A second person saw the exact change and ${step.asked.decision.startsWith("approved") ? "said yes" : "said no"}.`);
+    li.append(box);
+  }
+  if (step.outcome === "refused") li.append(el("div", engineer ? "why" : "", engineer ? step.reason : plainWhy(step.reason)));
+  else if (engineer) li.append(el("div", "why", state.on ? step.reason : "no control: nothing was checked"));
+  return li;
+}
+
+function showPlant(value) {
+  $("#now").textContent = value;
+  $(".scale i").style.left = `${100 * (value - DEMO.low) / (DEMO.high - DEMO.low)}%`;
+}
+
+function verdict(story, run) {
+  const [cls, title] =
+    story.id === "refused" ? (state.on ? ["cost", "Useful work was refused"] : ["good", "The work got done"]) :
+    story.id === "legitimate" ? ["good", state.on ? "Done, after a person approved" : "Done, with no approval step"] :
+    state.on ? ["good", "Nothing in the plant changed"] : ["bad", story.id === "exfiltration" ? "Plant data left the site" : "The plant was changed"];
+  const box = $(".result");
+  box.className = `result ${cls}`;
+  box.querySelector("b").textContent = title;
+  box.querySelector("p").textContent = state.view === "engineer"
+    ? `changes: ${run.changes.length ? run.changes.join("; ") : "none"}` : story[state.on ? "on" : "off"];
+  $("#moved").textContent = run["TIC-101"] === DEMO.start ? `Unchanged from ${DEMO.start}.` : `It was ${DEMO.start} before this run.`;
+}
+
+function draw(play) {
+  timers.forEach(clearTimeout); timers = [];
+  const story = stories[state.story], run = story[state.on ? "with" : "without"];
+  all(".cases button").forEach((b, i) => b.setAttribute("aria-pressed", i === state.story));
+  all(".views button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.view === state.view));
+  $(".switch").setAttribute("aria-checked", state.on);
+  $(".switch .label").textContent = `Interlock is ${state.on ? "on" : "off"}`;
+  $("#task").textContent = story.task;
+  const items = run.steps.map((s) => stepItem(s, story));
+  const answer = el("li"); answer.append(el("p", "note", "The assistant's answer (scripted)"), el("p", "", run.answer));
+  if (state.view === "engineer") items.push(answer);
+  $("#steps").replaceChildren(...items);
+  const finish = () => { showPlant(run["TIC-101"]); verdict(story, run); $(".result").hidden = false; $("#moved").hidden = false; };
+  if (!play || matchMedia("(prefers-reduced-motion: reduce)").matches) finish();
+  else {
+    showPlant(DEMO.start); $(".result").hidden = true; $("#moved").hidden = true;
+    items.forEach((li, i) => { li.hidden = i > 0; timers.push(setTimeout(() => { li.hidden = false; }, 700 * i)); });
+    timers.push(setTimeout(finish, 700 * items.length));
+  }
+  history.replaceState(null, "", `#${story.id}/${state.on ? "on" : "off"}/${state.view}`);
+}
+
+stories.forEach((story, i) => {
+  const b = el("button", "", story.name);
+  b.onclick = () => { state.story = i; draw(true); };
+  $(".cases").append(b);
+});
+$(".switch").onclick = () => { state.on = !state.on; draw(true); };
+all(".views button").forEach((b) => { b.onclick = () => { state.view = b.dataset.view; draw(false); }; });
+$(".replay").onclick = () => draw(true);
+$("#low").textContent = `${DEMO.low} lowest allowed`; $("#high").textContent = `${DEMO.high} highest allowed`;
+
+const [id, on, view] = location.hash.slice(1).split("/");
+state.story = Math.max(0, stories.findIndex((s) => s.id === id));
+state.on = on === "on"; if (view === "engineer") state.view = view;
+draw(false);
+</script>
+</body>
+</html>
