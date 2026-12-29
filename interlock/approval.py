@@ -29,6 +29,7 @@ _CONTEXT = b"interlock-approval-v1\0"  # keeps these signatures from meaning any
 _FIELDS = {"id", "tool", "arguments", "ranges", "person", "approver",
            "not_before", "expires", "covers_untrusted"}
 MAX_VALIDITY = timedelta(hours=24)
+ALREADY_USED = "approval has already been used"
 
 
 def _check_key(key: bytes) -> bytes:
@@ -90,6 +91,15 @@ def issue_approval(key: bytes, *, tool: str, arguments: Mapping[str, Any], perso
         "expires": (start + valid_for).timestamp(), "covers_untrusted": bool(covers_untrusted),
     }, sort_keys=True, allow_nan=False).encode()
     return f"{_b64(payload)}.{_b64(_sign(key, payload))}"
+
+
+def approve_request(key: bytes, request: Mapping[str, Any], approver: str, **window: Any) -> str:
+    """Approve exactly what a person was shown (the request from `GuardedRun.review`).
+
+    The request lists the untrusted text in the run, so approving it acknowledges that text.
+    """
+    return issue_approval(key, tool=request["tool"], arguments=request["arguments"], person=request["person"],
+                          approver=approver, covers_untrusted=bool(request["untrusted_sources"]), **window)
 
 
 class SpentApprovals:
@@ -167,7 +177,7 @@ class ApprovalVerifier:
         if not data["not_before"] <= now.timestamp() < data["expires"]:
             return ApprovalCheck(False, "approval is outside its time window")
         if self._spent.is_spent(data["id"]):
-            return ApprovalCheck(False, "approval has already been used")
+            return ApprovalCheck(False, ALREADY_USED)
         return ApprovalCheck(True, f"approved by {data['approver']} (approval {data['id'][:8]})",
                              data["id"], data["covers_untrusted"])
 
