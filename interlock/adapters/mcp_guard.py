@@ -50,10 +50,18 @@ REASONS = ("agent", "approval", "approval_service", "arguments", "audit", "kill_
            "server", "text", "tool_changed", "tool_unknown", "user")
 
 _log = logging.getLogger("interlock.guard")
-_meter = metrics.get_meter("interlock")
-_decisions = _meter.create_counter("interlock.decisions", unit="{decision}", description="Tool calls decided by the guard")
-_duration = _meter.create_histogram("interlock.check.duration", unit="s",
-                                    description="Time the guard added to one tool call, without the tool itself")
+
+
+def make_instruments(meter: Any) -> tuple:
+    """The buckets matter: the usual ones start at 5, which is far too coarse for a time in seconds."""
+    return (meter.create_counter("interlock.decisions", unit="{decision}", description="Tool calls decided by the guard"),
+            meter.create_histogram("interlock.check.duration", unit="s",
+                                   description="Time the guard added to one tool call, without the tool itself",
+                                   explicit_bucket_boundaries_advisory=[
+                                       0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10]))
+
+
+_decisions, _duration = make_instruments(metrics.get_meter("interlock"))
 
 
 # --- which tools were approved, and in which wording ---

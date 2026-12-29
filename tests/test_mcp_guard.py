@@ -386,3 +386,15 @@ def test_a_full_disk_for_used_approvals_is_not_called_a_possible_change(s, monke
     refused(answer, "nothing was changed")
     assert "may have happened" not in text(answer) and last(s)["decision"] == "DENY"
     assert not s.plant.changes
+
+
+def test_the_time_metric_can_tell_milliseconds_apart():
+    pytest.importorskip("opentelemetry.sdk.metrics")
+    from opentelemetry.sdk.metrics import MeterProvider
+    from opentelemetry.sdk.metrics.export import InMemoryMetricReader
+    reader = InMemoryMetricReader()
+    histogram = mcp_guard.make_instruments(MeterProvider([reader]).get_meter("test"))[1]
+    histogram.record(0.012)
+    point = reader.get_metrics_data().resource_metrics[0].scope_metrics[0].metrics[0].data.data_points[0]
+    bucket = point.bucket_counts.index(1)
+    assert 0.005 <= point.explicit_bounds[bucket - 1] < 0.012 <= point.explicit_bounds[bucket] <= 0.025
