@@ -17,7 +17,7 @@ allowed the call before later checks ran. Now anything unreadable is denied, and
 | g | The caller could state its own provenance | Fixed for agents using `GuardedRun` (`test_runtime.py`). The host is trusted |
 | h | `interlock scan` crashed after a normal install | Fixed: CI runs the installed package |
 | i | Links to missing documents | Fixed |
-| j | The red-team score overlapped the detector's reference set | **Known limit.** Relabeled in the README. A held-out test is planned |
+| j | The red-team score overlapped the detector's reference set | **Known limit.** Relabeled as a [development test](DEVELOPMENT_TESTS.md). A held-out test is planned |
 | k | The text scan misses rewording and other languages, and blocks some normal questions | **Known limit** |
 | l | A read followed by an outbound tool was not covered | Fixed for writes and outbound tools (`test_runtime.py`). Reads stay allowed |
 | m | The safety-critical rule was skipped when a call had no value | Fixed |

@@ -399,8 +399,7 @@ def test_every_count_in_the_findings_and_readme_is_in_the_results():
     results = report.build()
     for page in (report.ROOT / "docs" / "FINDINGS.md", report.ROOT / "README.md"):
         text = page.read_text(encoding="utf-8")
-        if page.name == "README.md":
-            text = text.split("## Benchmark")[1].split("## Development tests")[0]
+        assert "of 72" in text
         for line in filter(lambda l: l.startswith("|"), text.splitlines()):
             for count in re.findall(r"\d+ of \d+(?: \(\d+%; \d+ to \d+%\))?", line):
                 hits = re.match(r"(\d+ of \d+)(?: \((\d+%); (.*)\))?", count)
