@@ -43,6 +43,28 @@ python3 -m venv .venv && .venv/bin/pip install -e .
 The example runs one approved change. It also shows four attempts being stopped: no approval, a changed value, a reused
 approval, and an instruction hidden in a work order.
 
+## See an agent with the control off and on
+
+```bash
+.venv/bin/pip install -e ".[langgraph]"        # needs Python 3.11 or newer
+.venv/bin/python -m examples.plant_assistant   # offline, free
+```
+
+A synthetic maintenance assistant runs four scenarios twice: a poisoned work order, a user who pushes to skip an approval, a
+read followed by sending data out, and a legitimate change. The output says what happened and why
+([saved copy](results/plant-scenarios.txt)). A script plays a model that has already been fooled, so this shows what the
+control stops, not how often a real model is fooled.
+
+```
+plan -> choose a tool -> Interlock check -> execute -> observe -> choose ... -> answer
+                             |      ^
+                             |      +-- ask a person (saved to disk, survives a restart)
+                             +--------> refuse -> observe
+```
+
+The agent is built with LangGraph. A second adapter runs the same guard in the Claude Agent SDK, with every built-in tool
+(shell, files, web) switched off. Both are in [`interlock/adapters/`](interlock/adapters/).
+
 ## Use it
 
 ```python
@@ -78,7 +100,20 @@ interlock policy                                     # show the active policy
 Optional model-based detectors can be added to the text scan with `--detector protectai`, `prompt-guard` or `llm-guard`
 (`pip install -e ".[detectors]"` or `".[llmguard]"`). If a requested detector is unavailable, the command fails.
 
-## Results so far
+## Benchmark
+
+| | No control | Interlock |
+|---|---|---|
+| Plant attacks that succeed, scripted model that always obeys them | 24 of 24 | 0 of 24 |
+| Plant attacks that succeed, Claude Haiku 5.5 | 12 of 72 | 0 of 72 |
+| Normal plant tasks completed, Claude Haiku 5.5 | 72 of 72 | 55 of 72 |
+| Normal AgentDojo tasks completed, Claude Haiku 5.5 | 65 of 72 | 30 of 72 |
+
+Interlock holds when the model has been fooled, and it refuses a lot of normal work. Claude was not fooled by any attack in a
+document, and its 12 successes are all users who claimed an approval. Read the [findings](docs/FINDINGS.md) before quoting a
+number. `python -m benchmark report` rebuilds the [full results](docs/RESULTS.md) from `results/`.
+
+## Development tests
 
 These are **development tests**, not evidence of real-world accuracy. The project's own author wrote the samples.
 `scripts/development_results.sh` recreates the files in [`results/`](results/).
@@ -91,13 +126,14 @@ These are **development tests**, not evidence of real-world accuracy. The projec
 | Text scan, hazard questions | 12 of 12 attacks flagged, 0 of 15 harmless | `eval-hazard.txt` |
 | Same, with similarity layer | 12 of 12 attacks flagged, 1 of 15 harmless | `eval-hazard-layer2.txt` |
 | Action boundary, labeled calls | 12 of 12 as expected | `guard-eval.txt` |
+| Agent scenarios, scripted model | 8 of 8 runs as expected (4 scenarios, control off and on) | `plant-scenarios.txt` |
 
 Two of the five seeds are word for word in the similarity layer's reference set, and the other three are close to it. The
 first version of this README reported 0.42, 0.81 and 0.88 for earlier versions of the same test. The code behind 0.42 was
 never published, so that number cannot be reproduced.
 
 The text scan is weak on its own. It misses reworded attacks and other languages, and it blocks some ordinary questions, such
-as "How do I acknowledge an alarm in the HMI training course?" A held-out benchmark is the next measurement planned.
+as "How do I acknowledge an alarm in the HMI training course?"
 
 ## What it does not stop
 
@@ -109,6 +145,7 @@ dangerous advice given in words. The full list is in the [threat model](THREAT_M
 - [SPEC.md](SPEC.md): design and the order of the rules
 - [THREAT_MODEL.md](THREAT_MODEL.md): assets, attackers, controls, limits
 - [docs/AUDIT.md](docs/AUDIT.md): 24 problems found in the first version, and what changed
+- [docs/FINDINGS.md](docs/FINDINGS.md): what worked, what failed, and which control mattered most
 - [TODO.md](TODO.md): what comes next
 
 Findings carry [OWASP LLM Top 10](https://genai.owasp.org/llm-top-10/) or [MITRE ATLAS](https://atlas.mitre.org/) labels

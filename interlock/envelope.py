@@ -120,6 +120,14 @@ class EnvelopeRegistry:
             return EnvelopeCheck(EnvelopeStatus.UNKNOWN_TAG, f"no operating limits defined for {tag}", tag, None)
         return env.check(value, current)
 
+    def describe(self, tag: str) -> str:
+        """The limits in words, for the person deciding on an approval."""
+        env = self.tags.get(tag)
+        if env is None:
+            return f"no operating limits defined for {tag}"
+        step = f", largest step {env.max_rate}" if env.max_rate is not None else ""
+        return f"limits for {tag}: {env.min} to {env.max} {env.units}{step}".rstrip()
+
     # --- loading ---
     @classmethod
     def from_dict(cls, d: dict) -> "EnvelopeRegistry":

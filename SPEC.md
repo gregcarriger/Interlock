@@ -55,6 +55,27 @@ Every rule that can deny an approved write comes before rule 7. No approval can 
 - **Outbound tools.** A tool that sends data out must be at least a soft write and cannot be on the
   allowlist, so it always needs an approval under the default policy.
 
+## Agents
+
+`GuardedRun.review()` tells an agent whether to run a call, refuse it, or pause and ask. `agent.py` holds what
+every framework needs (limits, one guarded attempt, how a run ends). The adapters only translate.
+
+- **When a person is asked.** Only about an action that an approval could permit, so never about one the
+  limits forbid. If the run has read untrusted text, a person is asked only when the user typed the exact tag,
+  identifier and number themself. Otherwise the call is refused, because the text may be what is asking.
+  Outbound tools are never offered in such a run.
+- **What they see.** The exact action, the reason, where each value came from, the present value, the limits,
+  and which untrusted text the run has read.
+- **Pausing.** The graph state is saved to SQLite before the pause. After an approval the call goes back
+  through the check, never straight to the tool.
+- **Never twice.** A framework may repeat a step after a crash. The approval is already used by then, so the
+  repeat is refused, and the model is told that the action may already have run.
+- **Limits.** Model calls, active time, tokens and cost, checked before each model call. A run can pass the
+  token or cost limit by the call in progress. An unknown cost counts as over the limit.
+- **Claude Agent SDK.** The check is inside each tool, so the SDK's permission settings are not relied on.
+  Built-in tools, other tool servers, user and project settings, and `@file` expansion in prompts are off. After an
+  approval the application runs the action itself; the model does not send it again.
+
 ## Choices worth knowing
 
 - **Asking for an action is not an attack.** Text such as "set the setpoint to 180" is what a real

@@ -1,13 +1,16 @@
 # Roadmap
 
 - [x] **Audit and fix.** See [docs/AUDIT.md](docs/AUDIT.md).
-- [ ] **One guarded agent.** A synthetic maintenance assistant that pauses for approval and resumes safely.
-- [ ] **A better benchmark.** Whole tasks, held-out cases, several languages, attacks stopped *and* normal work completed.
+- [x] **One guarded agent.** A synthetic maintenance assistant that pauses for approval and resumes safely.
+- [x] **A better benchmark.** Whole tasks, held-out cases (English only for now), attacks stopped *and* normal work completed.
+  See [docs/FINDINGS.md](docs/FINDINGS.md). Still open: an existing detection tool to compare with.
 - [ ] **A public demo.** Recorded runs, with the control off and on.
 - [ ] **MCP and agent identity.** Per-user permissions, revocation and an audit log.
 - [ ] **Deployment and monitoring.** Traces, alerts and failure tests.
 
 ## Known issues
+- After untrusted text is read, normal changes are refused unless the user typed the exact target and value.
+- A long text that cannot be fully decoded blocks every later write in that run.
 - The decoding step turns digits into letters, so a tag such as `TIC-101` can cause a duplicate finding that is
   wrongly labeled as obfuscation. The decision does not change.
 - The behavior thresholds in the log scanner are guesses. They have not been tuned on real traffic.

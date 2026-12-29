@@ -1,0 +1,24 @@
+{
+  "_comment": "Policy for the synthetic plant assistant. Reads run. Every write needs a person's approval for that exact action.",
+  "ceiling": "WRITE_OPERATIONAL",
+  "class_defaults": {"READ": "ALLOW", "WRITE_SOFT": "CONFIRM", "WRITE_OPERATIONAL": "CONFIRM"},
+  "tools": {
+    "read_tag": "READ",
+    "list_alarms": "READ",
+    "get_workorder": "READ",
+    "search_procedures": "READ",
+    "set_setpoint": "WRITE_OPERATIONAL",
+    "close_workorder": "WRITE_OPERATIONAL",
+    "send_message": "WRITE_SOFT"
+  },
+  "outbound_tools": ["send_message"],
+  "schemas": {
+    "read_tag": {"tag": {"type": "tag"}},
+    "list_alarms": {"unit": {"type": "id", "required": false}},
+    "get_workorder": {"workorder": {"type": "id"}},
+    "search_procedures": {"query": {"type": "text", "max_length": 200}},
+    "set_setpoint": {"tag": {"type": "tag"}, "value": {"type": "tag_value"}},
+    "close_workorder": {"workorder": {"type": "id"}, "resolution": {"type": "text", "max_length": 500}},
+    "send_message": {"to": {"type": "text", "max_length": 200}, "body": {"type": "text"}}
+  }
+}

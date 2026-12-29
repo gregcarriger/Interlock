@@ -21,7 +21,7 @@ from typing import Any, Callable, Dict, List, Mapping, Optional, Set
 
 from interlock import frameworks as fw
 from interlock import strictjson
-from interlock.approval import ApprovalVerifier
+from interlock.approval import ALREADY_USED, ApprovalVerifier
 from interlock.engine import Interlock
 from interlock.envelope import EnvelopeRegistry, EnvelopeStatus
 from interlock.schema import SchemaError, ToolSchema
@@ -250,6 +250,11 @@ class ActionBoundary:
         except Exception:  # unavailable: the limit check turns this into a denial
             return None
 
+    def describe_tag(self, tag: str) -> List[str]:
+        """A tag's present value and limits, for the person deciding on an approval."""
+        current = self._current(tag)
+        return [f"{tag} is {'not readable' if current is None else current} now", self._envelopes.describe(tag)]
+
     def evaluate(self, call: ToolCall, now: Optional[datetime] = None) -> BoundaryResult:
         """Decide one tool call. Changes nothing and does not use up an approval.
 
@@ -366,6 +371,8 @@ class ActionBoundary:
             if call.provenance == Provenance.UNKNOWN:
                 return result(Action.CONFIRM, "CONFIRM: origin of the instruction is unknown", "provenance")
         why = "tool is on the policy allowlist" if allowlisted else f"class default for {risk.name}"
+        if action == Action.CONFIRM:
+            why = f"the policy wants a person's approval for {risk.name}"
         return result(action, f"{action.value}: {why}")
 
     def enforce(self, call: ToolCall, now: Optional[datetime] = None) -> BoundaryResult:
@@ -381,6 +388,6 @@ class ActionBoundary:
             raise BoundaryDenied(result)
         if result.approval_id is not None and not self._approvals.spend(result.approval_id):
             result.action = Action.DENY
-            result.reasons.append("DENY: approval has already been used")
+            result.reasons.append(f"DENY: {ALREADY_USED}")
             raise BoundaryDenied(result)
         return result

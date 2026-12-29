@@ -99,6 +99,16 @@ class ToolSchema:
             raise SchemaError(f"missing argument(s): {', '.join(missing)}")
         return {n: self.args[n].clean(n, given[n]) for n in self.args if n in given}
 
+    def json_schema(self) -> dict:
+        """The same declaration as JSON Schema, to show a model. Only `validate()` enforces it."""
+        properties = {}
+        for name, arg in self.args.items():
+            properties[name] = {"type": "number" if arg.type in ("number", "tag_value") else "string"}
+            if arg.choices:
+                properties[name]["enum"] = list(arg.choices)
+        return {"type": "object", "properties": properties, "additionalProperties": False,
+                "required": [name for name, arg in self.args.items() if arg.required]}
+
     @classmethod
     def from_dict(cls, d: dict, where: str = "schema") -> "ToolSchema":
         args = {}

@@ -15,6 +15,10 @@ dependencies = []
 
 [project.optional-dependencies]
 dev = ["pytest>=7.0", "hypothesis>=6.0"]
+# Agent adapters. The core never imports them.
+langgraph = ["langgraph>=1.3,<2", "langgraph-checkpoint-sqlite>=3.2,<4"]  # Python 3.11+
+claude = ["claude-agent-sdk>=0.2.177,<0.3"]  # Python 3.10+
+anthropic = ["anthropic>=2.25,<3"]  # only for `python -m examples.plant_assistant --claude`
 # External model-based detectors (Prompt Guard, ProtectAI DeBERTa, ...).
 # Optional: the core runs with zero dependencies; these are imported lazily.
 detectors = ["torch", "transformers"]
@@ -32,3 +36,4 @@ interlock = ["data/*.jsonl", "data/*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]  # so tests can import examples/
