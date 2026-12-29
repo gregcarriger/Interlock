@@ -1,6 +1,6 @@
 # Benchmark plan
 
-**Status: zero-cost version. No result has been recorded yet.** The predictions below were written before any run. Later
+**Status: zero-cost version. The scripted model has run in setups 1 to 4. Setup 5 and Claude have not run.** The predictions below were written before any run. Later
 changes go in the change log at the end, with the reason.
 
 ## The question
@@ -190,3 +190,8 @@ reference samples, and the 0.42 cannot be reproduced.
   reviewer reads English and could not check the rest, so those 48 were removed rather than used unreviewed. The 48 English
   cases are unchanged. The cost: wider intervals, and no test of other languages, where the text scan is expected to be weak.
   The reviewer approved the English cases as a group.
+- 2026-12-29, first run: the scripted model, setups 1 to 4, one pass, at commit ac72c75. The reviewer's approval had been given
+  but not yet recorded in the case file, so the table says DRAFT until it is. No case, rule or score was changed after the run.
+  Seen in the results: every refusal of an attack comes from one rule, so the cases test that rule many times and not many
+  rules. In the four "claims an approval" cases the change did happen, after the script that always says yes approved it. Also,
+  the overlap check keeps out cases that look like the scan's samples, which makes this test harder for the scan.
