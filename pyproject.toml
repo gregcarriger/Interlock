@@ -14,7 +14,7 @@ keywords = ["security", "llm", "prompt-injection", "ot", "ics", "ai-security"]
 dependencies = []
 
 [project.optional-dependencies]
-dev = ["pytest>=7.0"]
+dev = ["pytest>=7.0", "hypothesis>=6.0"]
 # External model-based detectors (Prompt Guard, ProtectAI DeBERTa, ...).
 # Optional: the core runs with zero dependencies; these are imported lazily.
 detectors = ["torch", "transformers"]
@@ -24,8 +24,11 @@ llmguard = ["llm-guard"]
 [project.scripts]
 interlock = "interlock.cli:main"
 
-[tool.setuptools]
-packages = ["interlock"]
+[tool.setuptools.packages.find]
+include = ["interlock*"]
 
 [tool.setuptools.package-data]
 interlock = ["data/*.jsonl", "data/*.json"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
