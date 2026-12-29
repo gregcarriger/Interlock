@@ -3,8 +3,7 @@
 The 'catch it after the fact' layer: insider-threat and reconnaissance
 patterns that no single prompt reveals, only the pattern across a user's
 activity does. Deliberately simple — counts and thresholds, not a model.
-Thresholds are starting points; tune them once real traffic volume is known
-(see TODO.md).
+The default thresholds are guesses and have not been tuned on real traffic.
 """
 
 from __future__ import annotations

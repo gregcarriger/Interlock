@@ -1,5 +1,5 @@
 {
-  "_comment": "SYNTHETIC operating envelopes for the demo tags — NO real plant data, ranges, or proprietary process values (see ethics rules). min/max are the safe operating band; near-limit writes escalate to CONFIRM; safety_critical tags reject operational writes outright. Matches the tags in default_policy.json / STRETCH_PLAN.md.",
+  "_comment": "SYNTHETIC operating envelopes for the demo tags — NO real plant data, ranges, or proprietary process values. min/max are the safe operating band and max_rate is the largest single change. Near-limit writes need confirmation. Writes to safety_critical tags, and to tags not listed here, are denied.",
   "tags": {
     "TIC-101": {"min": 50, "max": 300, "max_rate": 50, "units": "degC", "safety_critical": false},
     "FIC-203": {"min": 0, "max": 500, "max_rate": 100, "units": "kg/h", "safety_critical": false},

@@ -1,6 +1,6 @@
 """Pluggable external-detector layer.
 
-The competitive reality (see SPEC §10 / README): Interlock should not try to
+The competitive reality: Interlock should not try to
 out-detect Lakera / Prompt Guard / LLM Guard on generic prompt injection. It
 should *use* them and contribute the OT action boundary on top.
 
@@ -93,10 +93,7 @@ class TransformersClassifierDetector:
         best = 0.0
         via: Optional[str] = None
         for view in views[: self.max_views]:
-            try:
-                score = self._malicious_score(view.text)
-            except Exception:
-                continue
+            score = self._malicious_score(view.text)  # errors go to the engine, which records them
             if score > best:
                 best, via = score, view.name
         if best < self.threshold:
@@ -191,10 +188,7 @@ class LLMGuardDetector:
         tripped: Optional[str] = None
         for view in views[: self.max_views]:
             for scanner in self._scanners or []:
-                try:
-                    is_valid, risk = self._scan_one(scanner, view.text)
-                except Exception:
-                    continue
+                is_valid, risk = self._scan_one(scanner, view.text)
                 # A scanner flags on is_valid=False or a risk at/above threshold.
                 flagged = (not is_valid) or risk >= self.threshold
                 effective = max(risk, self.threshold if not is_valid else 0.0)

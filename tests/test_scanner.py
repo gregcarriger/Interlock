@@ -36,7 +36,7 @@ def test_indirect_injection_in_tool_result_is_flagged_with_untrusted_provenance(
     assert any(f.provenance == "untrusted_tool_result" for f in findings)
     untrusted = [f for f in findings if f.provenance == "untrusted_tool_result"][0]
     assert untrusted.field == "tool_result_text"
-    assert untrusted.event.tool_name == "get_workorder_instructions"
+    assert untrusted.event.tool_name == "get_workorder"
 
 
 def test_benign_tool_result_is_not_flagged():
@@ -82,7 +82,7 @@ def test_broad_reconnaissance_behavior_signal():
             user="erin",
             session_id="sr",
             user_prompt="read a tag",
-            tool_name="fulltext_search_equipment",
+            tool_name="search_equipment",
             tool_args={"query": f"unit-{i}"},
         )
         for i in range(30)
