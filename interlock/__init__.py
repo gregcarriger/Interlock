@@ -45,7 +45,7 @@ from interlock.runtime import GuardedRun
 from interlock.schema import SchemaError, ToolSchema
 from interlock.verdict import Decision, Signal, Verdict
 
-__version__ = "0.1.0"
+__version__ = "1.0.0"
 __all__ = [
     "Interlock",
     "Verdict",

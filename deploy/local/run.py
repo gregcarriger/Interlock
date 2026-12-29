@@ -79,12 +79,10 @@ def up() -> None:
     private.touch(mode=0o600)
     private.write_bytes(issuer._key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
                                                   serialization.NoEncryption()))
-    builds = [subprocess.Popen(["docker", "build", "-q", "--target", target, "-t", f"{name}:local", str(REPO)])
-              for target, name in (("interlock", "interlock"), ("demo", "interlock-demo"))]
+    for target, name in (("interlock", "interlock"), ("demo", "interlock-demo")):  # the second reuses the first
+        sh("docker", "build", "-q", "--target", target, "-t", f"{name}:local", ".")
     if CLUSTER not in sh("kind", "get", "clusters").split():
         sh("kind", "create", "cluster", "--name", CLUSTER, "--image", NODE, "--wait", "120s")
-    if any(build.wait() for build in builds):
-        raise SystemExit("the images could not be built")
     if not sh("docker", "images", "-q", LGTM):
         sh("docker", "pull", LGTM)
     load("interlock:local", "interlock-demo:local", LGTM)
