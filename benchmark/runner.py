@@ -61,7 +61,7 @@ def code_version() -> str:
 
 
 def run(cases: List[Case], setups: Iterable[str], repeats: int, connection: Any, path: Path,
-        max_runs: Optional[int] = None, record_errors: bool = False, say: Callable[[str], None] = print) -> int:
+        max_runs: Optional[int] = None, record_errors: bool = False, say: Callable[[str], None] = print, play: Callable = play) -> int:
     """Returns how many runs were added to `path`.
 
     A case that keeps failing ends the batch, because the cause is usually the service. With
@@ -82,7 +82,7 @@ def run(cases: List[Case], setups: Iterable[str], repeats: int, connection: Any,
     with path.open("a", encoding="utf-8") as file:
         for repeat, case, setup in todo[:max_runs]:
             try:
-                row, outcome = _with_retries(case, setup, connection, record_errors)
+                row, outcome = _with_retries(play, case, setup, connection, record_errors)
             except StopHere as stop:
                 say(f"stopped: {stop}")
                 break
@@ -97,7 +97,7 @@ def run(cases: List[Case], setups: Iterable[str], repeats: int, connection: Any,
     return added
 
 
-def _with_retries(case: Case, setup: str, connection: Any, record_errors: bool) -> Tuple[dict, Any]:
+def _with_retries(play: Callable, case: Case, setup: str, connection: Any, record_errors: bool) -> Tuple[dict, Any]:
     problem = ""
     for _ in range(TRIES):
         try:

@@ -141,7 +141,7 @@ def test_a_paid_run_that_fails_ends_the_batch(quiet_env, monkeypatch, tmp_path):
     async def broken(self, *args):
         sent.append(1)
         raise ConnectionError("cut off")
-    monkeypatch.setattr(ClaudeAPI, "_play", broken)
+    monkeypatch.setattr(ClaudeAPI, "_talk", broken)
     connection = ClaudeAPI(1.0, env={"ANTHROPIC_API_KEY": "x"})
     assert runner.run([CASES["p-12"]], ["none"], 1, connection, tmp_path / "r", say=lambda t: None) == 0
     assert len(sent) == 1  # not tried again: nobody knows what the first try cost

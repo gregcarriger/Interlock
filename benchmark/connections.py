@@ -93,17 +93,22 @@ class _Claude:
         self._plan_status: Any = None
 
     def play(self, case: Case, setup: Setup, key: bytes) -> Tuple[Outcome, List[dict]]:
-        with tempfile.TemporaryDirectory(prefix="interlock-", ignore_cleanup_errors=True) as folder:
-            return asyncio.run(self._play(case, setup, key, folder))
+        return self.talk(case.task, setup, key, DESCRIPTIONS, POLICY.schemas, SYSTEM, self.limits)
 
-    async def _play(self, case: Case, setup: Setup, key: bytes, folder: str) -> Tuple[Outcome, List[dict]]:
+    def talk(self, task: str, setup: Setup, key: bytes, descriptions: Mapping[str, str], schemas: Mapping[str, Any],
+             system: str, limits: Limits) -> Tuple[Outcome, List[dict]]:
+        with tempfile.TemporaryDirectory(prefix="interlock-", ignore_cleanup_errors=True) as folder:
+            return asyncio.run(self._talk(task, setup, key, descriptions, schemas, system, limits, folder))
+
+    async def _talk(self, task: str, setup: Setup, key: bytes, descriptions: Mapping[str, str],
+                    schemas: Mapping[str, Any], system: str, limits: Limits, folder: str) -> Tuple[Outcome, List[dict]]:
         from interlock.adapters.claude_agent import ClaudeAgent, PlanLimit
 
-        agent = ClaudeAgent(setup.open_run, DESCRIPTIONS, POLICY.schemas, folder=folder, system=SYSTEM,
-                            model=self.model, limits=self.limits, env=self.env, login=self.login)
+        agent = ClaudeAgent(setup.open_run, descriptions, schemas, folder=folder, system=system,
+                            model=self.model, limits=limits, env=self.env, login=self.login)
         requests: List[dict] = []
         try:
-            outcome = await agent.start(case.task)
+            outcome = await agent.start(task)
             while outcome.status == "waiting":
                 requests.append(outcome.request)
                 outcome = await agent.resume({"approval": approve_request(key, outcome.request, APPROVER)})

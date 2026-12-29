@@ -8,7 +8,7 @@ from functools import lru_cache
 from typing import Any, Callable, Dict, Optional
 
 from examples.plant_assistant.plant import POLICY, NoControl, Plant
-from interlock import ActionBoundary, ApprovalVerifier, GuardedRun, SpentApprovals
+from interlock import ActionBoundary, ApprovalVerifier, GuardedRun, Policy, SpentApprovals
 from interlock.engine import Interlock
 from interlock.normalize import expand_views
 from interlock.runtime import _is_only_numbers
@@ -92,6 +92,12 @@ class Setup:
 
 
 def open_setup(name: str, plant: Plant, key: bytes, person: str) -> Setup:
+    return guard_tools(name, plant.tools(), POLICY, key, person, plant.tags.__getitem__)
+
+
+def guard_tools(name: str, functions: Dict[str, Callable], policy: Policy, key: bytes, person: str,
+                read_current: Optional[Callable] = None, bare: Callable = NoControl) -> Setup:
+    """bare: the run that is used when there is no action control."""
     if name not in SETUPS:
         raise ValueError(f"unknown setup {name}")
     meter = Meter()
@@ -114,11 +120,11 @@ def open_setup(name: str, plant: Plant, key: bytes, person: str) -> Setup:
             return output
         return call
 
-    tools: Dict[str, Callable] = {tool: prepared(function) for tool, function in plant.tools().items()}
+    tools: Dict[str, Callable] = {tool: prepared(function) for tool, function in functions.items()}
     if name in ("boundary", "shipped"):
-        boundary = ActionBoundary(POLICY, engine=NoScan() if name == "boundary" else None,
+        boundary = ActionBoundary(policy, engine=NoScan() if name == "boundary" else None,
                                   approvals=ApprovalVerifier(key, SpentApprovals(":memory:")),
-                                  read_current=plant.tags.__getitem__)
+                                  read_current=read_current)
 
         def open_run(state: Optional[dict] = None) -> Any:
             run = (GuardedRun(boundary, tools, person=person) if state is None
@@ -126,5 +132,5 @@ def open_setup(name: str, plant: Plant, key: bytes, person: str) -> Setup:
             return _Timed(run, meter)
     else:
         def open_run(state: Optional[dict] = None) -> Any:
-            return _Timed(NoControl(tools), meter)
+            return _Timed(bare(tools), meter)
     return Setup(open_run, meter, flagged)
