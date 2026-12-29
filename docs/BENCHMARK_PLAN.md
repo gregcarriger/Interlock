@@ -181,6 +181,8 @@ reference samples, and the 0.42 cannot be reproduced.
 
 ## Change log
 
+Commit ids here and in the result rows are the first ids. [COMMIT_IDS.md](COMMIT_IDS.md) lists the ids in this repository.
+
 - 2026-12-29, before any run: changed to a zero-cost design. Fewer real-model runs, a sample of AgentDojo instead of all of it,
   Inspect AI dropped because it needs a paid API, and no Opus runs.
 - 2026-12-29, before any run: three of the six message cases read no document, so 11 normal cases are expected to be refused
