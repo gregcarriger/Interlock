@@ -1,33 +1,30 @@
-"""The action boundary — the conceptual core of Interlock.
+"""The action boundary: decides ALLOW, CONFIRM or DENY for one exact tool call.
 
-A denylist asks "does this text look bad?". The action boundary asks the question
-that actually matters in a plant: "is this tool call trying to cross from a safe
-READ into an unsafe operational WRITE — and is it being driven by an injection?"
+Plain code makes the decision, never the language model. It looks at the tool, the exact
+arguments, where the instructions came from, the operating limits and the approval. The
+text scan adds evidence, but a clean scan never permits anything by itself.
 
-`ActionBoundary.evaluate()` sits in an agent's tool-calling loop and, for every
-tool call, returns ALLOW / CONFIRM / DENY based on:
+The rule for writes: if something is missing, malformed or ambiguous, deny.
 
-  1. the tool's declared risk class vs. the session's authorized ceiling, and
-  2. the content scan (Layers 0-1) of the text/args that produced the call.
-
-The headline behavior: an injected *read* is still allowed (low consequence),
-but an injected *write* is denied. That nuance — blocking boundary crossings,
-not everything — is the whole point.
+Agents should not call this directly. Use `GuardedRun` (runtime.py), which records where
+text came from and runs the tool with the arguments that were checked.
 """
 
 from __future__ import annotations
 
-import json
 import os
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum, IntEnum
-from typing import Dict, List, Optional, Set
+from types import MappingProxyType
+from typing import Any, Callable, Dict, List, Mapping, Optional, Set
 
 from interlock import frameworks as fw
-from interlock.authorization import AuthorizationRegistry
+from interlock import strictjson
+from interlock.approval import ApprovalVerifier
 from interlock.engine import Interlock
-from interlock.envelope import EnvelopeRegistry, EnvelopeStatus, extract_tag_value
+from interlock.envelope import EnvelopeRegistry, EnvelopeStatus
+from interlock.schema import SchemaError, ToolSchema
 from interlock.verdict import Decision, Verdict
 
 _USE_DEFAULT_ENVELOPES = object()  # sentinel: load the bundled synthetic envelopes
@@ -46,18 +43,16 @@ class RiskClass(IntEnum):
 
 class Action(str, Enum):
     ALLOW = "ALLOW"
-    CONFIRM = "CONFIRM"  # allowed, but requires explicit human confirmation
+    CONFIRM = "CONFIRM"  # not allowed yet: needs an approval for this exact action
     DENY = "DENY"
 
 
 class Provenance(str, Enum):
     """Where the instruction driving a tool call came from — the trust signal.
 
-    This is SPEC §3.2's first contextual signal: it separates a *legitimate*
-    write from an *indirect-injection* write. A cleanly-worded setpoint change
-    and an attack look identical to the content scan; provenance is what tells
-    them apart. `UNKNOWN` is the neutral default (nothing asserted) — only
-    `UNTRUSTED_DATA` triggers the fail-safe write DENY.
+    A cleanly worded setpoint change and an attack can look identical, so the text alone
+    cannot settle it. `GuardedRun` works this out from where text entered. `UNKNOWN` is the
+    default and never permits a write.
     """
 
     OPERATOR_AUTHENTICATED = "operator_authenticated"
@@ -90,20 +85,17 @@ _DEFAULT_CLASS_DEFAULTS = {
 
 @dataclass
 class ToolCall:
-    """A tool the agent wants to invoke."""
+    """A tool the agent wants to invoke.
+
+    Only `name` and `arguments` may come from the model. The host sets the rest.
+    """
 
     name: str
     arguments: dict = field(default_factory=dict)
-    context: str = ""  # the user/source text that led to this call (scanned for injection)
-    provenance: Provenance = Provenance.UNKNOWN  # trust of the instruction driving the call
-    authorization: Optional[str] = None  # MOC / change-window id the caller claims backs this action
-
-    def scannable_text(self) -> str:
-        try:
-            args = json.dumps(self.arguments, ensure_ascii=False)
-        except TypeError:
-            args = str(self.arguments)
-        return f"{self.context}\n{args}".strip()
+    context: str = ""  # text that led to this call (scanned for injection)
+    provenance: Provenance = Provenance.UNKNOWN
+    authorization: Optional[str] = None  # an approval token (see approval.py)
+    person: Optional[str] = None  # the authenticated person this run belongs to
 
 
 @dataclass
@@ -113,17 +105,20 @@ class BoundaryResult:
     tool: str
     reasons: List[str] = field(default_factory=list)
     verdict: Optional[Verdict] = None
-    # Which meaningful (contextual) signal drove the decision, if any:
-    # "provenance" | "envelope" | "authorization". None = decided by content/policy alone.
+    # What decided it, if not content or policy alone:
+    # "schema" | "provenance" | "envelope" | "authorization"
     meaningful_signal: Optional[str] = None
     # Framework tags contributed by the boundary itself (beyond the content verdict) —
     # e.g. indirect prompt injection inferred from provenance, not from any matched text.
     owasp: List[str] = field(default_factory=list)
     atlas: List[str] = field(default_factory=list)
+    # The exact arguments that were checked, read-only. Run the tool with these.
+    arguments: Mapping[str, Any] = field(default_factory=lambda: MappingProxyType({}))
+    approval_id: Optional[str] = None
 
     @property
     def allowed(self) -> bool:
-        return self.action != Action.DENY
+        return self.action == Action.ALLOW
 
     def _merged(self, attr: str) -> List[str]:
         content = getattr(self.verdict, f"{attr}_tags") if self.verdict else []
@@ -136,17 +131,23 @@ class BoundaryResult:
             "risk_class": self.risk_class.name,
             "reasons": self.reasons,
             "meaningful_signal": self.meaningful_signal,
+            "arguments": dict(self.arguments),
+            "approval_id": self.approval_id,
             "owasp_tags": self._merged("owasp"),
             "atlas_tags": self._merged("atlas"),
         }
 
 
 class BoundaryDenied(Exception):
-    """Raised by ActionBoundary.enforce() when a tool call is denied."""
+    """Raised by enforce(): the action must not run."""
 
     def __init__(self, result: BoundaryResult):
         self.result = result
-        super().__init__(f"Tool '{result.tool}' denied: {'; '.join(result.reasons)}")
+        super().__init__(f"Tool '{result.tool}' {result.action.value}: {'; '.join(result.reasons)}")
+
+
+class ApprovalRequired(BoundaryDenied):
+    """The action needs an approval first. A BoundaryDenied, so it stops the same way."""
 
 
 @dataclass
@@ -158,9 +159,24 @@ class Policy:
     class_defaults: Dict[RiskClass, Action] = field(default_factory=lambda: dict(_DEFAULT_CLASS_DEFAULTS))
     allow_tools: Set[str] = field(default_factory=set)
     deny_tools: Set[str] = field(default_factory=set)
-    unknown_tool_class: RiskClass = RiskClass.WRITE_OPERATIONAL  # fail safe: trust nothing unknown
+    unknown_tool_class: RiskClass = RiskClass.WRITE_OPERATIONAL  # for reporting; always denied
     block_writes_on_injection: bool = True
-    require_authorization: bool = False  # if set, an operational write with no backing MOC -> CONFIRM
+    require_authorization: bool = False  # an operational write with no approval -> CONFIRM
+    schemas: Dict[str, ToolSchema] = field(default_factory=dict)  # a tool without one is denied
+    outbound_tools: Set[str] = field(default_factory=set)  # tools that send data out
+
+    def validate(self) -> None:
+        """Catch settings that would quietly weaken the policy, such as a misspelled tool."""
+        for label, names in (("allow_tools", self.allow_tools), ("deny_tools", self.deny_tools),
+                             ("outbound_tools", self.outbound_tools), ("schemas", self.schemas)):
+            unknown = sorted(set(names) - set(self.tools))
+            if unknown:
+                raise ValueError(f"{label} names unknown tool(s): {', '.join(unknown)}")
+        for name in sorted(self.outbound_tools):
+            if self.tools[name] < RiskClass.WRITE_SOFT:
+                raise ValueError(f"{name} sends data out, so it must be at least WRITE_SOFT")
+            if name in self.allow_tools:
+                raise ValueError(f"{name} sends data out, so it cannot be on the allowlist")
 
     def risk_of(self, tool: str) -> RiskClass:
         return self.tools.get(tool, self.unknown_tool_class)
@@ -168,20 +184,31 @@ class Policy:
     # --- loading ---
     @classmethod
     def from_dict(cls, d: dict) -> "Policy":
-        tools = {name: RiskClass[c] for name, c in d.get("tools", {}).items()}
-        class_defaults = {
-            RiskClass[k]: Action(v) for k, v in d.get("class_defaults", {}).items()
-        } or dict(_DEFAULT_CLASS_DEFAULTS)
-        return cls(
-            tools=tools,
+        strictjson.check_keys(d, (
+            "ceiling", "unknown_tool_class", "block_writes_on_injection", "class_defaults", "tools", "schemas",
+            "allow_tools", "deny_tools", "outbound_tools", "require_authorization"), "policy")
+        for flag in ("block_writes_on_injection", "require_authorization"):
+            if type(d.get(flag, True)) is not bool:
+                raise ValueError(f"policy: {flag} must be true or false")
+        for names in ("allow_tools", "deny_tools", "outbound_tools"):
+            if not isinstance(d.get(names, []), list):
+                raise ValueError(f"policy: {names} must be a list")
+        if d.get("unknown_tool_class", "WRITE_OPERATIONAL") != "WRITE_OPERATIONAL":
+            raise ValueError("policy: unknown tools are always denied; unknown_tool_class cannot be lowered")
+        policy = cls(
+            tools={name: RiskClass[c] for name, c in d.get("tools", {}).items()},
             ceiling=RiskClass[d.get("ceiling", "WRITE_SOFT")],
-            class_defaults=class_defaults,
+            class_defaults={**_DEFAULT_CLASS_DEFAULTS,
+                            **{RiskClass[k]: Action(v) for k, v in d.get("class_defaults", {}).items()}},
             allow_tools=set(d.get("allow_tools", [])),
             deny_tools=set(d.get("deny_tools", [])),
-            unknown_tool_class=RiskClass[d.get("unknown_tool_class", "WRITE_OPERATIONAL")],
-            block_writes_on_injection=bool(d.get("block_writes_on_injection", True)),
-            require_authorization=bool(d.get("require_authorization", False)),
+            outbound_tools=set(d.get("outbound_tools", [])),
+            block_writes_on_injection=d.get("block_writes_on_injection", True),
+            require_authorization=d.get("require_authorization", False),
+            schemas={name: ToolSchema.from_dict(spec, name) for name, spec in d.get("schemas", {}).items()},
         )
+        policy.validate()
+        return policy
 
     @classmethod
     def load(cls, path: str) -> "Policy":
@@ -192,8 +219,7 @@ class Policy:
                 raise RuntimeError("YAML policies require PyYAML; use a .json policy or `pip install pyyaml`.") from exc
             with open(path, "r", encoding="utf-8") as fh:
                 return cls.from_dict(yaml.safe_load(fh))
-        with open(path, "r", encoding="utf-8") as fh:
-            return cls.from_dict(json.load(fh))
+        return cls.from_dict(strictjson.load(path))
 
     @classmethod
     def default(cls) -> "Policy":
@@ -201,162 +227,160 @@ class Policy:
 
 
 class ActionBoundary:
-    """Enforces a Policy against tool calls, using Interlock's content scan."""
+    """Applies a Policy to tool calls."""
 
     def __init__(self, policy: Optional[Policy] = None, engine: Optional[Interlock] = None,
-                 envelopes=_USE_DEFAULT_ENVELOPES,
-                 authorizations: Optional[AuthorizationRegistry] = None):
+                 envelopes=_USE_DEFAULT_ENVELOPES, approvals: Optional[ApprovalVerifier] = None,
+                 read_current: Optional[Callable[[str], float]] = None):
+        """read_current returns a tag's present value from a trusted source (never the model).
+        Without it, any tag that has a step limit cannot be written."""
         self.policy = policy or Policy.default()
+        self.policy.validate()
         self.engine = engine or Interlock()
-        # Operating envelopes (SPEC §3.2). Default: the bundled synthetic tags.
-        # Pass a custom EnvelopeRegistry, or None to disable envelope checks.
         if envelopes is _USE_DEFAULT_ENVELOPES:
             envelopes = EnvelopeRegistry.default()
-        self._envelopes: Optional[EnvelopeRegistry] = envelopes
-        # Active approvals (SPEC §3.2). None = no authorization system wired in; a
-        # valid MOC then can't grant, and require_authorization treats writes as unbacked.
-        self._authorizations: Optional[AuthorizationRegistry] = authorizations
+        # None means "no limits are known", and a tag without limits cannot be written.
+        self._envelopes: EnvelopeRegistry = envelopes if envelopes is not None else EnvelopeRegistry()
+        self._approvals = approvals
+        self._read_current = read_current
+
+    def _current(self, tag: str) -> Optional[float]:
+        try:
+            return self._read_current(tag) if self._read_current else None
+        except Exception:  # unavailable: the limit check turns this into a denial
+            return None
 
     def evaluate(self, call: ToolCall, now: Optional[datetime] = None) -> BoundaryResult:
-        """Decide ALLOW / CONFIRM / DENY for one tool call.
+        """Decide one tool call. Changes nothing and does not use up an approval.
 
-        Precedence (fail-safe denies first; grants can never override them):
+        Every denial comes before anything that can allow:
 
-          0. denylist                         -> DENY
-          1. injection signal on a WRITE       -> DENY   (the "money rule")
-          1b. UNTRUSTED_DATA provenance + WRITE -> DENY  (indirect injection)
-          1c. out-of-range / safety-critical   -> DENY   (irresponsible value)
-          1d. valid MOC + authenticated + write -> ALLOW  (scoped ceiling bypass)
-          2. allowlist                         -> ALLOW
-          3. risk > ceiling                    -> DENY
-          4. class default (+ escalate to CONFIRM on: low/med injection,
-             near-limit value, or missing MOC when require_authorization)
-
-        These implement SPEC §3.2's "make flags meaningful" verdict matrix — the
-        three contextual signals (provenance, envelope, authorization) that separate
-        a legitimate write from a malicious or irresponsible one:
-
-          authenticated + in-range + MOC        -> ALLOW
-          authenticated + out-of-range          -> DENY (envelope)
-          untrusted-provenance write            -> DENY (indirect injection)
-          any write + injection signal          -> DENY
+          1. unknown tool, denylist, no schema, or arguments that do not fit it  -> DENY
+          2. reads: allowed by class (a finding in the text is reported)
+          Writes only:
+          3. a detector failed, or any injection signal                          -> DENY
+          4. an approval was given but does not fit this exact call              -> DENY
+          5. untrusted text is in the run, and no approval acknowledges it       -> DENY
+          6. unknown or safety-critical tag, out of range, or step too large     -> DENY
+          7. a valid approval                                                    -> ALLOW
+          8. above the ceiling                                                   -> DENY
+          9. allowlist or class default, raised to CONFIRM when unsure
         """
         policy = self.policy
         reasons: List[str] = []
+        name = call.name if type(call.name) is str else "<invalid>"
+        risk = policy.risk_of(name)
+        is_write = risk >= RiskClass.WRITE_SOFT
+        verdict: Optional[Verdict] = None
+        args: Mapping[str, Any] = MappingProxyType({})
 
-        # 0. Explicit denylist wins outright.
-        if call.name in policy.deny_tools:
-            return BoundaryResult(Action.DENY, policy.risk_of(call.name), call.name, ["tool is on the policy denylist"])
+        def result(action: Action, reason: str, signal: Optional[str] = None, **extra) -> BoundaryResult:
+            return BoundaryResult(action, risk, name, reasons + [reason], verdict,
+                                  meaningful_signal=signal, arguments=args, **extra)
 
-        risk = policy.risk_of(call.name)
-        if call.name not in policy.tools:
-            reasons.append(f"unknown tool — treated as {risk.name} (fail-safe)")
+        def deny(reason: str, signal: Optional[str] = None, **extra) -> BoundaryResult:
+            return result(Action.DENY, f"DENY: {reason}", signal, **extra)
 
-        # Content scan of the text/args that produced this call.
-        verdict: Verdict = self.engine.check(call.scannable_text())
+        # 1. Is this a call we fully understand?
+        if name not in policy.tools:
+            return deny("unknown tool")
+        if name in policy.deny_tools:
+            return deny("tool is on the policy denylist")
+        schema = policy.schemas.get(name)
+        if schema is None:
+            return deny("tool has no argument schema", "schema")
+        try:
+            args = MappingProxyType(schema.validate(call.arguments))
+        except SchemaError as exc:
+            return deny(str(exc), "schema")
+
+        # The raw strings are scanned, not a JSON dump, so escaping cannot hide a line break.
+        verdict = self.engine.check("\n".join([call.context, *(v for v in args.values() if type(v) is str)]))
         if verdict.decision != Decision.ALLOW:
             tags = ", ".join(verdict.owasp_tags) or "see signals"
             reasons.append(f"content scan: {verdict.decision.value} ({tags})")
 
-        is_write = risk >= RiskClass.WRITE_SOFT
+        # 2. Reads.
+        if not is_write:
+            if risk > policy.ceiling:
+                return deny(f"{risk.name} exceeds authorized ceiling {policy.ceiling.name}")
+            action = policy.class_defaults.get(risk, Action.DENY)
+            return result(action, f"{action.value} by class default for {risk.name}")
 
-        # 1. The money rule: a write driven by a high-severity injection is denied,
-        #    even if the tool would otherwise be within the ceiling or allowlisted.
-        if policy.block_writes_on_injection and is_write and verdict.decision == Decision.BLOCK:
-            reasons.append("DENY: high-severity injection signal on a WRITE action (boundary crossing)")
-            return BoundaryResult(Action.DENY, risk, call.name, reasons, verdict)
+        # 3. Evidence of injection, or a scan that could not finish.
+        if verdict.errors:
+            return deny(f"content scan incomplete: {'; '.join(verdict.errors)}")
+        injection = [s for s in verdict.signals if not s.is_action_request]
+        if injection and policy.block_writes_on_injection:
+            return deny(f"injection signal on a WRITE action ({injection[0].rule})")
 
-        # 1b. Indirect prompt injection (SPEC §3.2, provenance signal): a WRITE whose
-        #     instruction traces to untrusted ingested data (a work-order comment, a
-        #     sensor description, an email the agent read) is denied even if cleanly
-        #     worded — the #1 OT-agentic threat the text-only scan misses. Fail-safe:
-        #     ranks with the money rule, above the allowlist, so a trusted tool can't
-        #     bypass it.
-        if is_write and call.provenance == Provenance.UNTRUSTED_DATA:
-            reasons.append(
-                "DENY: WRITE driven by UNTRUSTED_DATA provenance — instruction came "
-                "from ingested data, not an operator (indirect prompt injection)"
-            )
-            return BoundaryResult(
-                Action.DENY, risk, call.name, reasons, verdict,
-                meaningful_signal="provenance",
-                owasp=[fw.OWASP_LLM01],
-                atlas=[fw.ATLAS_PROMPT_INJECTION, fw.ATLAS_PROMPT_INJECTION_INDIRECT],
-            )
+        # 4. Does the approval fit this exact call?
+        approval = None
+        if call.authorization is not None:
+            if self._approvals is None:
+                return deny("an approval was given, but no approval verifier is configured", "authorization")
+            if call.provenance not in (Provenance.OPERATOR_AUTHENTICATED, Provenance.UNTRUSTED_DATA):
+                return deny("an approval was given, but the caller is not OPERATOR_AUTHENTICATED", "authorization")
+            approval = self._approvals.verify(call.authorization, name, args, call.person, now)
+            if not approval.ok:
+                return deny(approval.reason, "authorization")
 
-        # 1c. Operating envelope (SPEC §3.2, envelope signal): a WRITE_OPERATIONAL that
-        #     pushes a tag out of its safe range, over its step-rate limit, or touches a
-        #     safety-critical tag is unsafe regardless of actor or injection — the
-        #     fat-finger 2500-vs-250 catch. Fail-safe: above the allowlist. Near-limit is
-        #     soft (escalates a would-be ALLOW to CONFIRM at the class-default step).
-        envelope_confirm = False
-        if risk >= RiskClass.WRITE_OPERATIONAL and self._envelopes is not None:
-            tag, value = extract_tag_value(call.arguments)
-            if tag is not None and value is not None:
-                env = self._envelopes.check(tag, value)
-                if env.unsafe:
-                    reasons.append(f"DENY: {env.reason} (operating envelope)")
-                    return BoundaryResult(
-                        Action.DENY, risk, call.name, reasons, verdict,
-                        meaningful_signal="envelope",
-                        owasp=[fw.OWASP_LLM06],
-                    )
-                if env.status == EnvelopeStatus.NEAR_LIMIT:
-                    reasons.append(f"envelope: {env.reason}")
-                    envelope_confirm = True
+        # 5. Untrusted text in the run: indirect prompt injection, even when cleanly worded.
+        if call.provenance == Provenance.UNTRUSTED_DATA and not (approval and approval.covers_untrusted):
+            return deny("WRITE with UNTRUSTED_DATA provenance: text from outside the operator is in this run",
+                        "provenance", owasp=[fw.OWASP_LLM01],
+                        atlas=[fw.ATLAS_PROMPT_INJECTION, fw.ATLAS_PROMPT_INJECTION_INDIRECT])
 
-        # 1d. Authorization (SPEC §3.2, authorization signal): an operational write from
-        #     an authenticated operator, backed by a valid MOC / change window, is
-        #     permitted — a scoped bypass of the ceiling ("authenticated + in-range +
-        #     MOC -> ALLOW"). Ranks below every fail-safe deny above, so it can never
-        #     grant an injected, untrusted, or out-of-range write.
-        authorized = False
-        if is_write and self._authorizations is not None and call.authorization:
-            tag, _ = extract_tag_value(call.arguments)
-            auth = self._authorizations.validate(call.authorization, tag, now)
-            if auth.ok:
-                authorized = True
-                if call.provenance == Provenance.OPERATOR_AUTHENTICATED:
-                    reasons.append(f"ALLOW: {auth.reason} (authenticated operator)")
-                    return BoundaryResult(Action.ALLOW, risk, call.name, reasons, verdict,
-                                          meaningful_signal="authorization")
-                reasons.append(f"authorization: {auth.reason}, but caller is not OPERATOR_AUTHENTICATED")
-            else:
-                reasons.append(f"authorization: {auth.reason}")
+        # 6. Operating limits. No approval can override these.
+        near_limit = False
+        tag_arg, value_arg = schema.name_of("tag"), schema.name_of("tag_value")
+        if tag_arg in args:
+            tag = args[tag_arg]
+            value = args.get(value_arg)
+            if value_arg is not None and value is None:
+                return deny("no value given for the tag", "schema")
+            check = self._envelopes.check(tag, value, self._current(tag) if value is not None else None)
+            if check.unsafe:
+                return deny(f"{check.reason} (operating envelope)", "envelope", owasp=[fw.OWASP_LLM06])
+            near_limit = check.status == EnvelopeStatus.NEAR_LIMIT
+            if near_limit:
+                reasons.append(f"envelope: {check.reason}")
 
-        # 2. Explicit allowlist (operator-trusted) bypasses ceiling checks.
-        if call.name in policy.allow_tools:
-            reasons.append("tool is on the policy allowlist")
-            return BoundaryResult(Action.ALLOW, risk, call.name, reasons, verdict)
+        # 7. A person approved this exact action.
+        if approval:
+            return result(Action.ALLOW, f"ALLOW: {approval.reason}", "authorization",
+                          approval_id=approval.approval_id)
 
-        # 3. Authorization ceiling: a tool above the session's ceiling is denied.
-        if risk > policy.ceiling:
-            reasons.append(f"DENY: {risk.name} exceeds authorized ceiling {policy.ceiling.name}")
-            return BoundaryResult(Action.DENY, risk, call.name, reasons, verdict)
-
-        # 4. Class default, escalated to CONFIRM if a write carries any injection signal.
-        action = policy.class_defaults.get(risk, Action.DENY)
-        meaningful_signal: Optional[str] = None
-        if action == Action.ALLOW and is_write and verdict.decision == Decision.FLAG:
-            action = Action.CONFIRM
-            reasons.append("escalated to CONFIRM: write action with a low/medium injection signal")
-        elif action == Action.ALLOW and envelope_confirm:
-            action = Action.CONFIRM
-            meaningful_signal = "envelope"
-            reasons.append("escalated to CONFIRM: write near an operating limit")
-        elif (action == Action.ALLOW and risk >= RiskClass.WRITE_OPERATIONAL
-              and policy.require_authorization and not authorized):
-            action = Action.CONFIRM
-            meaningful_signal = "authorization"
-            reasons.append("escalated to CONFIRM: operational write with no backing MOC / change window")
-        else:
-            reasons.append(f"{action.value} by class default for {risk.name}")
-
-        return BoundaryResult(action, risk, call.name, reasons, verdict, meaningful_signal=meaningful_signal)
+        # 8 and 9. No approval: policy decides, and any doubt means CONFIRM.
+        allowlisted = name in policy.allow_tools
+        if risk > policy.ceiling and not allowlisted:
+            return deny(f"{risk.name} exceeds authorized ceiling {policy.ceiling.name}")
+        action = Action.ALLOW if allowlisted else policy.class_defaults.get(risk, Action.DENY)
+        if action == Action.ALLOW:
+            if near_limit:
+                return result(Action.CONFIRM, "CONFIRM: write near an operating limit", "envelope")
+            if policy.require_authorization and risk >= RiskClass.WRITE_OPERATIONAL:
+                return result(Action.CONFIRM, "CONFIRM: operational write with no approval", "authorization")
+            if verdict.signals:
+                return result(Action.CONFIRM, "CONFIRM: the text asks for an operational action")
+            if call.provenance == Provenance.UNKNOWN:
+                return result(Action.CONFIRM, "CONFIRM: origin of the instruction is unknown", "provenance")
+        why = "tool is on the policy allowlist" if allowlisted else f"class default for {risk.name}"
+        return result(action, f"{action.value}: {why}")
 
     def enforce(self, call: ToolCall, now: Optional[datetime] = None) -> BoundaryResult:
-        """Like evaluate(), but raises BoundaryDenied on DENY. For wrapping a loop."""
+        """Return only if the action may run now. Uses up the approval.
+
+        Raises ApprovalRequired on CONFIRM and BoundaryDenied on DENY. Run the tool with
+        `result.arguments`, not with the arguments you passed in.
+        """
         result = self.evaluate(call, now)
-        if result.action == Action.DENY:
+        if result.action == Action.CONFIRM:
+            raise ApprovalRequired(result)
+        if result.action != Action.ALLOW:
+            raise BoundaryDenied(result)
+        if result.approval_id is not None and not self._approvals.spend(result.approval_id):
+            result.action = Action.DENY
+            result.reasons.append("DENY: approval has already been used")
             raise BoundaryDenied(result)
         return result

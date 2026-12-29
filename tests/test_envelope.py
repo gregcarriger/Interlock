@@ -2,7 +2,6 @@ from interlock.envelope import (
     EnvelopeRegistry,
     EnvelopeStatus,
     TagEnvelope,
-    extract_tag_value,
 )
 
 
@@ -52,8 +51,14 @@ def test_default_registry_has_demo_tags():
     assert reg.tags["PIC-305"].safety_critical is True
 
 
-def test_extract_tag_value_shapes():
-    assert extract_tag_value({"tag": "TIC-101", "value": 250}) == ("TIC-101", 250)
-    assert extract_tag_value({"tag_name": "FIC-203", "setpoint": 10}) == ("FIC-203", 10)
-    assert extract_tag_value({"summary": "no tag here"}) == (None, None)
-    assert extract_tag_value("not a dict") == (None, None)
+def test_missing_current_value_is_unsafe_when_there_is_a_step_limit():
+    env = TagEnvelope("TIC-101", min=0, max=1000, max_rate=50)
+    for current in (None, float("nan"), "100", True):
+        check = env.check(200, current=current)
+        assert check.status == EnvelopeStatus.CURRENT_UNAVAILABLE
+        assert check.unsafe
+
+
+def test_unknown_tag_and_incomplete_range_are_unsafe():
+    assert EnvelopeRegistry.default().check("ZZZ-999", 123).unsafe
+    assert TagEnvelope("X-1", min=0).check(5).unsafe

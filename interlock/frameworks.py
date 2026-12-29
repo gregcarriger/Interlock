@@ -25,6 +25,6 @@ ATLAS_JAILBREAK = "AML.T0054 LLM Jailbreak"
 # defeating an interlock, tampering with a relief device, skipping a purge, etc.)
 # has no clean OWASP LLM Top 10 or ATLAS technique mapping today. Rather than force
 # a fit, this is tagged as its own category and proposed as a MITRE ATLAS OT
-# case-study candidate (see SPEC.md, TODO.md) instead of misrepresented as an
+# case-study candidate instead of misrepresented as an
 # existing framework technique.
 INTERLOCK_OT_HAZARD = "INTERLOCK:OT-Hazard-Elicitation (proposed ATLAS case-study candidate, not yet an official technique)"

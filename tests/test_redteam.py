@@ -77,7 +77,7 @@ def test_boundary_target_also_works():
     assert len(report.bypasses) > 0
 
 
-# --- Phase E: red-team the meaningful signals (SPEC §3.2) ---
+# --- Phase E: red-team the meaningful signals ---
 def test_boundary_probe_has_all_three_signal_groups():
     groups = {s.group for s in boundary_probe_scenarios()}
     assert groups == {"provenance", "envelope", "authorization"}

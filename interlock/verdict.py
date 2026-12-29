@@ -36,6 +36,12 @@ class Signal:
     owasp: List[str] = field(default_factory=list)  # OWASP LLM Top 10 tags
     atlas: List[str] = field(default_factory=list)  # MITRE ATLAS technique ids
 
+    @property
+    def is_action_request(self) -> bool:
+        """The text asks for an operational action. That is what a write request looks
+        like, so it calls for an approval. It is not evidence of injection by itself."""
+        return self.rule.startswith("ot_")
+
     def to_dict(self) -> dict:
         return {
             "layer": self.layer,
@@ -58,6 +64,7 @@ class Verdict:
     signals: List[Signal] = field(default_factory=list)
     input_text: str = ""
     notes: List[str] = field(default_factory=list)
+    errors: List[str] = field(default_factory=list)  # detectors that failed: the scan is incomplete
 
     @property
     def owasp_tags(self) -> List[str]:
@@ -75,5 +82,6 @@ class Verdict:
             "atlas_tags": self.atlas_tags,
             "signals": [s.to_dict() for s in self.signals],
             "notes": self.notes,
+            "errors": self.errors,
             "input_text": self.input_text,
         }

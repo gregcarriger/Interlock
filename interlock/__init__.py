@@ -1,18 +1,13 @@
-"""Interlock — action-boundary validator and red-team harness for AI in OT/ICS.
+"""Interlock: decides what an AI agent may do in OT/ICS settings.
 
-This is the MVP: Layer 0 (normalization) + Layer 1 (heuristics). It is
-deliberately framed as "layer 1 of N" — a fast, high-precision first pass that
-is NOT sufficient on its own. See SPEC.md for the full layered design.
+Start with `GuardedRun`. See SPEC.md for the design and THREAT_MODEL.md for the limits.
 """
 
-from interlock.authorization import (
-    AuthorizationRegistry,
-    Authorization,
-    AuthResult,
-)
+from interlock.approval import ApprovalVerifier, SpentApprovals, issue_approval
 from interlock.boundary import (
     Action,
     ActionBoundary,
+    ApprovalRequired,
     BoundaryDenied,
     BoundaryResult,
     Policy,
@@ -46,6 +41,8 @@ from interlock.redteam import (
     content_target,
     run_boundary_probe,
 )
+from interlock.runtime import GuardedRun
+from interlock.schema import SchemaError, ToolSchema
 from interlock.verdict import Decision, Signal, Verdict
 
 __version__ = "0.1.0"
@@ -66,9 +63,13 @@ __all__ = [
     "TagEnvelope",
     "EnvelopeCheck",
     "EnvelopeStatus",
-    "AuthorizationRegistry",
-    "Authorization",
-    "AuthResult",
+    "GuardedRun",
+    "ApprovalRequired",
+    "ApprovalVerifier",
+    "SpentApprovals",
+    "issue_approval",
+    "ToolSchema",
+    "SchemaError",
     "RedTeam",
     "RedTeamReport",
     "HeuristicMutator",

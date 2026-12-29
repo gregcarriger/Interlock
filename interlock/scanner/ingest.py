@@ -2,9 +2,7 @@
 
 Expects one JSON object per line with at least `event_id`, `timestamp`,
 `user`, `session_id`, and `user_prompt`; `tool_name`, `tool_args`, and
-`tool_result_text` are optional. When the real log export's field names are
-known, write a small converter that emits this shape rather than teaching
-this loader to guess.
+`tool_result_text` are optional. For any other format, write a small converter that emits this shape.
 """
 
 from __future__ import annotations

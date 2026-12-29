@@ -5,7 +5,8 @@ from __future__ import annotations
 from typing import List, Optional
 
 from interlock import hazard, heuristics
-from interlock.normalize import normalized_views
+from interlock import frameworks as fw
+from interlock.normalize import expand_views
 from interlock.verdict import Decision, Severity, Signal, Verdict
 
 _L1_NOTE = (
@@ -16,6 +17,8 @@ _L1_NOTE = (
 
 class Interlock:
     """Layered validator. Layers 0-1 always on; Layer 2 (similarity) is optional.
+
+    A failed detector is listed in `Verdict.errors`; the action boundary denies writes then.
 
     Stateless per call; safe to reuse. Pass `enable_layer2=True` to load the
     corpus-similarity detector (or inject a pre-built one for speed/testing).
@@ -36,8 +39,15 @@ class Interlock:
         self.enable_hazard = enable_hazard
 
     def check(self, text: str) -> Verdict:
-        views = normalized_views(text)
+        views, cut_short = expand_views(text)
+        errors: List[str] = []
         signals: List[Signal] = heuristics.scan(views)
+        if cut_short:
+            signals.append(Signal(
+                layer="L0:normalization", rule="decode_limit_reached", severity=Severity.MEDIUM,
+                description="Too many encoded layers or fragments to decode them all; something may be hidden.",
+                matched=f"{len(views)} views", view="original", owasp=[fw.OWASP_LLM01],
+            ))
         if self.enable_hazard:
             signals.extend(hazard.scan(views))
         if self.enable_layer2 and self._layer2 is not None:
@@ -45,10 +55,14 @@ class Interlock:
             if sig is not None:
                 signals.append(sig)
         for detector in self.detectors:
+            sig, name = None, getattr(detector, "name", type(detector).__name__)
             try:
-                sig = detector.scan(views)
-            except Exception:
-                sig = None
+                if not getattr(detector, "is_available", lambda: True)():
+                    errors.append(f"detector '{name}' is not available")
+                else:
+                    sig = detector.scan(views)
+            except Exception as exc:  # a crash must not look like a clean result
+                errors.append(f"detector '{name}' failed: {type(exc).__name__}")
             if sig is not None:
                 signals.append(sig)
 
@@ -64,6 +78,7 @@ class Interlock:
             signals=signals,
             input_text=text,
             notes=notes,
+            errors=errors,
         )
 
     @staticmethod

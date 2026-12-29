@@ -1,10 +1,7 @@
 """Canonical event schema for retrospective scanning.
 
-The real export format from the source assistant isn't known yet (see
-TODO.md — "get a dump from the app owner"). Rather than guess field names
-here, this defines one canonical shape; when the real dump lands, write a
-small converter that maps it to this schema instead of growing this module
-to understand multiple formats.
+Assistants export their logs in different formats. This is the one shape the scanner
+reads. Write a small converter for each source instead of teaching the scanner more formats.
 """
 
 from __future__ import annotations

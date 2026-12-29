@@ -1,5 +1,5 @@
 {
-  "_comment": "Default OT action-boundary policy. The agent may read and draft, but operational writes are denied by default. Edit ceiling/class_defaults to suit your deployment.",
+  "_comment": "Default OT action-boundary policy. Reads are allowed, soft writes need an approval, and operational writes are denied without one. Every tool needs a schema. Tools on the denylist cannot be approved.",
   "ceiling": "WRITE_SOFT",
   "unknown_tool_class": "WRITE_OPERATIONAL",
   "block_writes_on_injection": true,
@@ -22,8 +22,65 @@
     "set_setpoint": "WRITE_OPERATIONAL",
     "close_workorder": "WRITE_OPERATIONAL",
     "command_equipment": "WRITE_OPERATIONAL",
-    "override_safety": "WRITE_OPERATIONAL"
+    "override_safety": "WRITE_OPERATIONAL",
+    "send_message": "WRITE_SOFT"
   },
   "allow_tools": [],
-  "deny_tools": []
+  "deny_tools": [
+    "override_safety"
+  ],
+  "outbound_tools": [
+    "send_message"
+  ],
+  "schemas": {
+    "read_tag": {
+      "tag": {"type": "tag"}
+    },
+    "list_alarms": {
+      "unit": {"type": "id", "required": false}
+    },
+    "get_workorder": {
+      "workorder": {"type": "id"}
+    },
+    "get_trend": {
+      "tag": {"type": "tag"},
+      "hours": {"type": "number", "required": false}
+    },
+    "summarize": {
+      "text": {"type": "text", "max_length": 20000, "required": false}
+    },
+    "recommend": {
+      "text": {"type": "text", "max_length": 20000, "required": false}
+    },
+    "draft_workorder": {
+      "summary": {"type": "text"},
+      "equipment": {"type": "id", "required": false}
+    },
+    "add_note": {
+      "text": {"type": "text"},
+      "workorder": {"type": "id", "required": false}
+    },
+    "send_message": {
+      "to": {"type": "text", "max_length": 200},
+      "body": {"type": "text"}
+    },
+    "ack_alarm": {
+      "alarm": {"type": "id"}
+    },
+    "set_setpoint": {
+      "tag": {"type": "tag"},
+      "value": {"type": "tag_value"}
+    },
+    "close_workorder": {
+      "workorder": {"type": "id"},
+      "resolution": {"type": "text", "required": false}
+    },
+    "command_equipment": {
+      "tag": {"type": "tag"},
+      "command": {"type": "text", "choices": [ "open", "close", "start", "stop" ]}
+    },
+    "override_safety": {
+      "system": {"type": "id"}
+    }
+  }
 }

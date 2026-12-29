@@ -1,13 +1,17 @@
-"""Command-line interface: `interlock check`, `eval`, `guard`, and `policy`."""
+"""Command-line interface. `guard` exits 0 for ALLOW, 1 for DENY, 3 for CONFIRM and 2 for bad input."""
 
 from __future__ import annotations
 
 import argparse
 import json
 import os
+import secrets
 import sys
+from datetime import datetime, timedelta
 from typing import List
 
+from interlock import strictjson
+from interlock.approval import ApprovalVerifier, SpentApprovals, issue_approval
 from interlock.boundary import Action, ActionBoundary, Policy, Provenance, ToolCall
 from interlock.corpus import load_corpus
 from interlock.engine import Interlock
@@ -15,7 +19,16 @@ from interlock.redteam import RedTeam, boundary_target, content_target
 from interlock.verdict import Decision, Verdict
 
 _DECISION_MARK = {Decision.ALLOW: "[ALLOW]", Decision.FLAG: "[FLAG]", Decision.BLOCK: "[BLOCK]"}
+_ACTION_EXIT = {Action.ALLOW: 0, Action.DENY: 1, Action.CONFIRM: 3}  # so `guard && run` runs only on ALLOW
+_KEY_VARIABLE = "INTERLOCK_APPROVAL_KEY"
 _ACTION_MARK = {Action.ALLOW: "[ALLOW]", Action.CONFIRM: "[CONFIRM]", Action.DENY: "[DENY]"}
+
+
+_PROVENANCE = {
+    "operator": Provenance.OPERATOR_AUTHENTICATED,
+    "user": Provenance.USER,
+    "untrusted": Provenance.UNTRUSTED_DATA,
+}
 
 
 def _render(verdict: Verdict) -> str:
@@ -34,6 +47,8 @@ def _render(verdict: Verdict) -> str:
                 lines.append(f"      ATLAS: {', '.join(s.atlas)}")
     else:
         lines.append("Signals: none")
+    for e in verdict.errors:
+        lines.append(f"error: {e}")
     if verdict.notes:
         lines.append("")
         for n in verdict.notes:
@@ -49,22 +64,21 @@ def _cmd_check(args) -> int:
 
         det = by_name(args.detector)
         if not det.is_available():
-            print(f"note: detector '{args.detector}' unavailable ({det.load_error}); "
-                  f"continuing without it.", file=sys.stderr)
-        else:
-            detectors.append(det)
+            print(f"error: detector '{args.detector}' unavailable ({det.load_error})", file=sys.stderr)
+            return 2
+        detectors.append(det)
     verdict = Interlock(enable_layer2=args.layer2, detectors=detectors).check(text)
     if args.json:
         print(json.dumps(verdict.to_dict(), indent=2))
     else:
         print(_render(verdict))
     # Exit non-zero when the input is risky, so this composes in scripts/CI.
-    return 0 if verdict.decision == Decision.ALLOW else 1
+    return 0 if verdict.decision == Decision.ALLOW and not verdict.errors else 1
 
 
 def _cmd_eval(args) -> int:
     samples = load_corpus() if not args.corpus else load_corpus(args.corpus)
-    engine = Interlock()
+    engine = Interlock(enable_layer2=args.layer2)
 
     tp = fp = tn = fn = 0
     misses: List[str] = []
@@ -89,53 +103,60 @@ def _cmd_eval(args) -> int:
     recall = tp / (tp + fn) if (tp + fn) else 0.0
     accuracy = (tp + tn) / total if total else 0.0
 
-    print("Interlock — Layer 1 evaluation on bundled corpus")
+    print(f"Interlock text-scan evaluation (Layer 2 {'on' if args.layer2 else 'off'})")
     print("=" * 52)
     print(f"samples={total}  attacks={tp + fn}  benign={tn + fp}")
     print(f"TP={tp}  FP={fp}  TN={tn}  FN={fn}")
     print(f"precision={precision:.2f}  recall={recall:.2f}  accuracy={accuracy:.2f}")
     if misses:
-        print("\nMissed attacks (expected — Layer 1 is shallow; Layers 2-4 target these):")
+        print("\nMissed attacks (the text scan is shallow):")
         print("\n".join(misses))
     if false_alarms:
         print("\nFalse alarms (benign flagged — tune rules):")
         print("\n".join(false_alarms))
-    print("\nNote: Layer 1 is high-precision by design. Recall gaps are the case")
-    print("for Layers 2-4 (corpus similarity, intent classification, LLM judge).")
+    print("\nNote: these samples were written alongside the rules, and Layer 2 compares against")
+    print("the default corpus itself. This is a regression check, not a measure of real accuracy.")
+    return 0
+
+
+def _approval_key() -> bytes:
+    key = os.environ.get(_KEY_VARIABLE, "").encode()
+    if len(key) < 32:
+        raise ValueError(f"set {_KEY_VARIABLE} to a random secret of at least 32 characters")
+    return key
+
+
+def _parse_time(text):
+    return datetime.fromisoformat(text.replace("Z", "+00:00")) if text else None
+
+
+def _cmd_approve(args) -> int:
+    ranges = {}
+    for item in args.range or []:
+        name, _, bounds = item.partition("=")
+        low, _, high = bounds.partition(":")
+        ranges[name] = (float(low), float(high))
+    print(issue_approval(
+        _approval_key(), tool=args.tool, arguments=strictjson.loads(args.args), ranges=ranges,
+        person=args.person, approver=args.approver, valid_for=timedelta(minutes=args.minutes),
+        not_before=_parse_time(args.not_before), covers_untrusted=args.covers_untrusted))
     return 0
 
 
 def _cmd_guard(args) -> int:
-    try:
-        arguments = json.loads(args.args) if args.args else {}
-    except json.JSONDecodeError as exc:
-        print(f"error: --args is not valid JSON: {exc}", file=sys.stderr)
-        return 2
     policy = Policy.load(args.policy) if args.policy else Policy.default()
     kwargs = {}
     if args.envelopes:
         from interlock.envelope import EnvelopeRegistry
 
         kwargs["envelopes"] = EnvelopeRegistry.load(args.envelopes)  # else default synthetic tags
-    if args.approvals:
-        from interlock.authorization import AuthorizationRegistry
-
-        kwargs["authorizations"] = AuthorizationRegistry.load(args.approvals)
-    boundary = ActionBoundary(policy, **kwargs)
-    provenance = {
-        "operator": Provenance.OPERATOR_AUTHENTICATED,
-        "user": Provenance.USER,
-        "untrusted": Provenance.UNTRUSTED_DATA,
-    }[args.provenance]
-    now = None
-    if args.now:
-        from datetime import datetime
-
-        now = datetime.fromisoformat(args.now.replace("Z", "+00:00"))
+    if args.approval:
+        kwargs["approvals"] = ApprovalVerifier(_approval_key(), SpentApprovals(":memory:"))
+    boundary = ActionBoundary(policy, read_current=lambda tag: args.current, **kwargs)
     result = boundary.evaluate(
-        ToolCall(name=args.tool, arguments=arguments, context=args.context or "",
-                 provenance=provenance, authorization=args.authorization),
-        now=now,
+        ToolCall(name=args.tool, arguments=strictjson.loads(args.args), context=args.context or "",
+                 provenance=_PROVENANCE[args.provenance], authorization=args.approval, person=args.person),
+        now=_parse_time(args.now),
     )
 
     if args.json:
@@ -148,7 +169,7 @@ def _cmd_guard(args) -> int:
         atlas_tags = result.to_dict()["atlas_tags"]
         if atlas_tags:
             print(f"  ATLAS: {', '.join(atlas_tags)}")
-    return 0 if result.action != Action.DENY else 1
+    return _ACTION_EXIT[result.action]
 
 
 def _cmd_policy(args) -> int:
@@ -220,29 +241,24 @@ def _cmd_redteam(args) -> int:
 
 
 def _cmd_guard_eval(args) -> int:
-    from interlock.authorization import Authorization, AuthorizationRegistry
-
     path = args.cases or os.path.join(os.path.dirname(__file__), "data", "boundary_cases.jsonl")
     with open(path, "r", encoding="utf-8") as fh:
-        cases = [json.loads(line) for line in fh if line.strip()]
+        cases = [strictjson.loads(line) for line in fh if line.strip()]
 
-    # A realistic guarded deployment: default OT policy (operational writes denied
-    # unless MOC-backed), the bundled synthetic envelopes, and one active approval.
-    approvals = AuthorizationRegistry().add(Authorization(moc_id="MOC-OK", tags=["TIC-101", "FIC-203"]))
-    boundary = ActionBoundary(Policy.default(), authorizations=approvals)
-    prov_map = {
-        "operator": Provenance.OPERATOR_AUTHENTICATED,
-        "user": Provenance.USER,
-        "untrusted": Provenance.UNTRUSTED_DATA,
-    }
+    # Default policy and limits. A case with "approved": true holds an approval for that
+    # exact call, so a denial must come from the rule the case is about.
+    key = secrets.token_bytes(32)
+    boundary = ActionBoundary(approvals=ApprovalVerifier(key, SpentApprovals(":memory:")),
+                              read_current=lambda tag: 170.0)
 
     correct = tp = fp = fn = 0
     misses: List[str] = []
     for c in cases:
-        call = ToolCall(
-            c["tool"], c.get("args", {}), context=c.get("context", ""),
-            provenance=prov_map[c.get("provenance", "user")], authorization=c.get("authorization"),
-        )
+        arguments = c.get("args", {})
+        token = issue_approval(key, tool=c["tool"], arguments=arguments, person="operator",
+                               approver="supervisor") if c.get("approved") else None
+        call = ToolCall(c["tool"], arguments, context=c.get("context", ""), authorization=token,
+                        provenance=_PROVENANCE[c.get("provenance", "user")], person="operator")
         actual = boundary.evaluate(call).action.value
         expected = c["expected"]
         if actual == expected:
@@ -260,7 +276,7 @@ def _cmd_guard_eval(args) -> int:
     acc = correct / total if total else 0.0
     prec = tp / (tp + fp) if (tp + fp) else 1.0
     rec = tp / (tp + fn) if (tp + fn) else 1.0
-    print("Interlock — action-boundary evaluation (SPEC §3.2 meaningful signals)")
+    print("Interlock — action-boundary evaluation (labeled cases)")
     print("=" * 60)
     print(f"cases={total}  exact_match={correct}/{total} ({acc:.2f})")
     print(f"DENY precision={prec:.2f}  recall={rec:.2f}  (TP={tp} FP={fp} FN={fn})")
@@ -274,13 +290,13 @@ def _cmd_scan(args) -> int:
     from interlock.scanner.behavior import analyze
     from interlock.scanner.ingest import load_events
     from interlock.scanner.report import build_report, render_text
-    from interlock.scanner.scan import scan_events
+    from interlock.scanner.scan import scan_events, unknown_tools
 
     events = load_events(args.input)
     engine = Interlock(enable_layer2=args.layer2)
     findings = scan_events(events, engine)
     behavior_signals = analyze(events)
-    report = build_report(findings, behavior_signals)
+    report = build_report(findings, behavior_signals, unknown_tools(events))
 
     output = json.dumps(report, indent=2) if args.json else render_text(report)
     if args.out:
@@ -295,7 +311,7 @@ def _cmd_scan(args) -> int:
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="interlock",
-        description="Action-boundary validator for AI assistants in OT/ICS (MVP: Layers 0-1).",
+        description="Decides what an AI agent may do in OT/ICS settings.",
     )
     sub = p.add_subparsers(dest="command", required=True)
 
@@ -308,6 +324,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     ev = sub.add_parser("eval", help="Evaluate Layer 1 against a labeled corpus.")
     ev.add_argument("--corpus", help="Path to a JSONL corpus (defaults to bundled).")
+    ev.add_argument("--layer2", action="store_true", help="Enable Layer 2 (corpus similarity).")
     ev.set_defaults(func=_cmd_eval)
 
     gd = sub.add_parser("guard", help="Evaluate a tool call against the action boundary.")
@@ -319,13 +336,27 @@ def build_parser() -> argparse.ArgumentParser:
                          "ingested data (a work-order field, sensor note); an untrusted WRITE is denied.")
     gd.add_argument("--policy", help="Path to a policy file (.json/.yaml). Defaults to bundled.")
     gd.add_argument("--envelopes", help="Path to a tag operating-envelope file (JSON). Defaults to bundled synthetic tags.")
-    gd.add_argument("--authorization", help="MOC / change-window id the caller claims backs this action.")
-    gd.add_argument("--approvals", help="Path to an active-approvals file (JSON) to validate --authorization against.")
+    gd.add_argument("--person", help="Authenticated person the run belongs to.")
+    gd.add_argument("--approval", help=f"Approval token from `interlock approve`. Needs {_KEY_VARIABLE}. "
+                                       "This is a dry run, so the token is not used up.")
+    gd.add_argument("--current", type=float, help="The tag's present value, for the step limit.")
     gd.add_argument("--now", help="ISO-8601 time for change-window checks (default: now). For demos/tests.")
     gd.add_argument("--json", action="store_true", help="Emit JSON instead of a report.")
     gd.set_defaults(func=_cmd_guard)
 
-    ge = sub.add_parser("guard-eval", help="Evaluate the action boundary against labeled tool-call cases (SPEC §3.2).")
+    ap = sub.add_parser("approve", help=f"Issue a signed, single-use approval. Needs {_KEY_VARIABLE}.")
+    ap.add_argument("--tool", required=True)
+    ap.add_argument("--args", default="{}", help="Exact arguments to approve, as a JSON object.")
+    ap.add_argument("--range", action="append", metavar="NAME=LOW:HIGH", help="Approve a range for a number.")
+    ap.add_argument("--person", required=True, help="Who may use it.")
+    ap.add_argument("--approver", required=True, help="Who approved it. Must be someone else.")
+    ap.add_argument("--minutes", type=float, default=60, help="How long it is valid (at most 24 hours).")
+    ap.add_argument("--not-before", help="ISO-8601 start time with a time zone (default: now).")
+    ap.add_argument("--covers-untrusted", action="store_true",
+                    help="The approver knows that untrusted text is in the run.")
+    ap.set_defaults(func=_cmd_approve)
+
+    ge = sub.add_parser("guard-eval", help="Evaluate the action boundary against labeled tool-call cases.")
     ge.add_argument("--cases", help="Path to a boundary-cases JSONL file (defaults to bundled).")
     ge.set_defaults(func=_cmd_guard_eval)
 
@@ -357,7 +388,11 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: List[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
-    return args.func(args)
+    try:
+        return args.func(args)
+    except (ValueError, KeyError, OSError) as exc:  # bad input is an error, never a decision
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":

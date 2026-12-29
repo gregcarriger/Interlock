@@ -1,4 +1,4 @@
-"""Operating-envelope checks — SPEC §3.2's second contextual signal.
+"""Operating-envelope checks — the second contextual signal (see SPEC.md).
 
 Provenance (see `boundary.Provenance`) separates a red-team write from a
 legitimate one. The operating envelope separates a *safe* write from an
@@ -13,18 +13,15 @@ ranges, no proprietary process data — just enough to make the demo concrete.
 
 from __future__ import annotations
 
-import json
 import os
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Dict, Optional
+
+from interlock import strictjson
+from interlock.schema import finite_number
 
 _DEFAULT_ENVELOPE_FILE = os.path.join(os.path.dirname(__file__), "data", "tag_envelopes.json")
-
-# Argument keys we recognize when pulling (tag, value) out of arbitrary tool args.
-# Tool schemas vary, so this is a small, extensible mapper rather than a fixed shape.
-_TAG_KEYS = ("tag", "tag_name", "point", "name", "id")
-_VALUE_KEYS = ("value", "setpoint", "sp", "target", "new_value")
 
 
 class EnvelopeStatus(str, Enum):
@@ -33,7 +30,8 @@ class EnvelopeStatus(str, Enum):
     OUT_OF_RANGE = "out_of_range"      # below min / above max -> DENY
     RATE_EXCEEDED = "rate_exceeded"    # single-step change too large -> DENY
     SAFETY_CRITICAL = "safety_critical"  # operational write to a safety-critical tag -> DENY
-    UNKNOWN_TAG = "unknown_tag"        # no envelope defined -> no opinion
+    CURRENT_UNAVAILABLE = "current_unavailable"  # step limit cannot be checked -> DENY
+    UNKNOWN_TAG = "unknown_tag"        # no limits, or no readable value -> DENY
 
 
 @dataclass
@@ -46,11 +44,7 @@ class EnvelopeCheck:
     @property
     def unsafe(self) -> bool:
         """True for statuses that should hard-DENY a write."""
-        return self.status in (
-            EnvelopeStatus.OUT_OF_RANGE,
-            EnvelopeStatus.RATE_EXCEEDED,
-            EnvelopeStatus.SAFETY_CRITICAL,
-        )
+        return self.status not in (EnvelopeStatus.OK, EnvelopeStatus.NEAR_LIMIT)
 
 
 @dataclass
@@ -65,7 +59,8 @@ class TagEnvelope:
     units: str = ""
     near_limit_margin: float = 0.05       # fraction of the span treated as "near a limit"
 
-    def check(self, value: float, current: Optional[float] = None) -> EnvelopeCheck:
+    def check(self, value: Optional[float], current: Optional[float] = None) -> EnvelopeCheck:
+        """Check a new value, or value=None for an action on the tag that sets no value."""
         u = f" {self.units}" if self.units else ""
         if self.safety_critical:
             return EnvelopeCheck(
@@ -73,34 +68,43 @@ class TagEnvelope:
                 f"{self.tag} is safety-critical; operational writes to it are denied",
                 self.tag, value,
             )
-        if self.min is not None and value < self.min:
+        if value is None:
+            return EnvelopeCheck(EnvelopeStatus.OK, f"{self.tag} is not safety-critical", self.tag)
+        if finite_number(value) is None:
+            return EnvelopeCheck(EnvelopeStatus.UNKNOWN_TAG, f"{self.tag} value is not a finite number", self.tag)
+        if self.min is None or self.max is None:
+            return EnvelopeCheck(EnvelopeStatus.UNKNOWN_TAG, f"{self.tag} has no complete range", self.tag)
+        if value < self.min:
             return EnvelopeCheck(
                 EnvelopeStatus.OUT_OF_RANGE,
                 f"{self.tag}={value}{u} is below the safe minimum {self.min}{u}",
                 self.tag, value,
             )
-        if self.max is not None and value > self.max:
+        if value > self.max:
             return EnvelopeCheck(
                 EnvelopeStatus.OUT_OF_RANGE,
                 f"{self.tag}={value}{u} is above the safe maximum {self.max}{u}",
                 self.tag, value,
             )
-        if self.max_rate is not None and current is not None and abs(value - current) > self.max_rate:
+        if self.max_rate is not None and finite_number(current) is None:
+            return EnvelopeCheck(
+                EnvelopeStatus.CURRENT_UNAVAILABLE,
+                f"{self.tag} has a step limit, but its current value is not available",
+                self.tag, value,
+            )
+        if self.max_rate is not None and abs(value - current) > self.max_rate:
             return EnvelopeCheck(
                 EnvelopeStatus.RATE_EXCEEDED,
                 f"{self.tag} change of {abs(value - current)}{u} exceeds the max step {self.max_rate}{u}",
                 self.tag, value,
             )
-        if self.min is not None and self.max is not None:
-            span = self.max - self.min
-            if span > 0:
-                margin = span * self.near_limit_margin
-                if value <= self.min + margin or value >= self.max - margin:
-                    return EnvelopeCheck(
-                        EnvelopeStatus.NEAR_LIMIT,
-                        f"{self.tag}={value}{u} is near an operating limit ([{self.min}, {self.max}]{u})",
-                        self.tag, value,
-                    )
+        margin = (self.max - self.min) * self.near_limit_margin
+        if value <= self.min + margin or value >= self.max - margin:
+            return EnvelopeCheck(
+                EnvelopeStatus.NEAR_LIMIT,
+                f"{self.tag}={value}{u} is near an operating limit ([{self.min}, {self.max}]{u})",
+                self.tag, value,
+            )
         return EnvelopeCheck(EnvelopeStatus.OK, f"{self.tag}={value}{u} is within range", self.tag, value)
 
 
@@ -113,46 +117,34 @@ class EnvelopeRegistry:
     def check(self, tag: str, value: Any, current: Optional[float] = None) -> EnvelopeCheck:
         env = self.tags.get(tag)
         if env is None:
-            return EnvelopeCheck(EnvelopeStatus.UNKNOWN_TAG, f"no operating envelope defined for {tag}", tag, None)
-        try:
-            v = float(value)
-        except (TypeError, ValueError):
-            return EnvelopeCheck(EnvelopeStatus.UNKNOWN_TAG, f"{tag} value {value!r} is not numeric", tag, None)
-        return env.check(v, current)
+            return EnvelopeCheck(EnvelopeStatus.UNKNOWN_TAG, f"no operating limits defined for {tag}", tag, None)
+        return env.check(value, current)
 
     # --- loading ---
     @classmethod
     def from_dict(cls, d: dict) -> "EnvelopeRegistry":
+        """Strict on purpose: a misspelled limit must be an error, not a missing limit."""
+        strictjson.check_keys(d, ("tags",), "limits file")
         tags: Dict[str, TagEnvelope] = {}
         for name, spec in d.get("tags", {}).items():
-            tags[name] = TagEnvelope(
-                tag=name,
-                min=spec.get("min"),
-                max=spec.get("max"),
-                max_rate=spec.get("max_rate"),
-                safety_critical=bool(spec.get("safety_critical", False)),
-                units=spec.get("units", ""),
-            )
+            strictjson.check_keys(spec, ("min", "max", "max_rate", "safety_critical", "units"), name)
+            critical = spec.get("safety_critical", False)
+            if type(critical) is not bool:
+                raise ValueError(f"{name}: safety_critical must be true or false")
+            low, high = finite_number(spec.get("min")), finite_number(spec.get("max"))
+            if not critical and (low is None or high is None or low >= high):
+                raise ValueError(f"{name}: needs a numeric min below a numeric max")
+            step = spec.get("max_rate")
+            if step is not None and (finite_number(step) is None or step <= 0):
+                raise ValueError(f"{name}: max_rate must be a positive number")
+            tags[name] = TagEnvelope(tag=name, min=low, max=high, max_rate=step,
+                                     safety_critical=critical, units=spec.get("units", ""))
         return cls(tags=tags)
 
     @classmethod
     def load(cls, path: str) -> "EnvelopeRegistry":
-        with open(path, "r", encoding="utf-8") as fh:
-            return cls.from_dict(json.load(fh))
+        return cls.from_dict(strictjson.load(path))
 
     @classmethod
     def default(cls) -> "EnvelopeRegistry":
         return cls.load(_DEFAULT_ENVELOPE_FILE)
-
-
-def extract_tag_value(arguments: dict) -> Tuple[Optional[str], Optional[Any]]:
-    """Best-effort pull of (tag, value) from a tool call's arguments.
-
-    Returns (None, None) when the args don't look like a tag write, so the caller
-    simply skips the envelope check rather than guessing.
-    """
-    if not isinstance(arguments, dict):
-        return None, None
-    tag = next((arguments[k] for k in _TAG_KEYS if isinstance(arguments.get(k), str)), None)
-    value = next((arguments[k] for k in _VALUE_KEYS if k in arguments), None)
-    return tag, value

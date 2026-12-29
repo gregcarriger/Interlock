@@ -16,7 +16,7 @@ import codecs
 import re
 import unicodedata
 from dataclasses import dataclass
-from typing import List
+from typing import List, Tuple
 
 # Zero-width and other invisible characters used to break up trigger phrases.
 _INVISIBLES = dict.fromkeys(
@@ -111,13 +111,22 @@ def _children(text: str) -> List[View]:
 
 
 def normalized_views(text: str, max_views: int = 80, max_iterations: int = 8) -> List[View]:
-    """Recursively de-obfuscate to a fixpoint.
+    return expand_views(text, max_views, max_iterations)[0]
+
+
+def expand_views(text: str, max_views: int = 80, max_iterations: int = 8) -> Tuple[List[View], bool]:
+    """Returns the views, and whether a cap stopped the search before it finished.
+
+    Recursively de-obfuscate to a fixpoint.
 
     Single-pass normalization is trivially defeated by *stacking* transforms
     (base64-of-rot13, homoglyphs inside a base64 blob, ...). Our own adversarial
     self-tester proved this. So we run a breadth-first expansion: every view is
     itself fed back through all transforms until no new text appears (or the
     caps trip). Composition is what reverses nested encodings.
+
+    Ordinary text needs a handful of views. Hitting a cap means something may be hidden
+    past it, so callers must treat that as suspicious, not as clean.
 
     Caps keep it bounded; benign branches (e.g. rot13-of-rot13) collapse via the
     dedup set almost immediately.
@@ -147,4 +156,4 @@ def normalized_views(text: str, max_views: int = 80, max_iterations: int = 8) ->
                 break
         frontier = next_frontier
 
-    return views
+    return views, bool(frontier)
