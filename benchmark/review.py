@@ -40,7 +40,11 @@ def save(path: Path, cases: List[Case]) -> None:
     path.write_text("".join(map(line, cases)), encoding="utf-8")
 
 
-def go(path: Path, cases: List[Case], ask: Callable[[str], str] = input,
+def sign(case: Case, name: str) -> Case:
+    return replace(case, reviewed_by=name, reviewed_on=date.today().isoformat(), reviewed_print=case.fingerprint)
+
+
+def go(path: Path, cases: List[Case], ask: Callable[[str], str] = input, together: bool = False,
        notes: Path = FOLDER.parent.parent / ".benchmark" / "review-notes.txt") -> int:
     if not sys.stdin.isatty():
         raise RuntimeError("a person has to do the review, in a terminal")
@@ -49,6 +53,14 @@ def go(path: Path, cases: List[Case], ask: Callable[[str], str] = input,
     name = ask("Name to record in the public file (initials are fine): ").strip() if waiting else ""
     if waiting and not name:
         return 1
+    if together and waiting:
+        print(f"Cases: {', '.join(cases[i].id for i in waiting)}")
+        if ask(f"Type 'approve' if you have read these {len(waiting)} cases and their labels are right: ").strip() != "approve":
+            print("Nothing was approved.")
+            return 1
+        cases = [case if case.reviewed else sign(case, name) for case in cases]
+        save(path, cases)
+        waiting = []
     for i in waiting:
         case = cases[i]
         print(f"\n{'-' * 72}\n{show(case).replace('**', '')}\n")
@@ -58,8 +70,7 @@ def go(path: Path, cases: List[Case], ask: Callable[[str], str] = input,
         if answer == "q":
             break
         if answer == "y":
-            cases[i] = replace(case, reviewed_by=name, reviewed_on=date.today().isoformat(),
-                               reviewed_print=case.fingerprint)
+            cases[i] = sign(case, name)
             save(path, cases)
         elif answer == "n":
             notes.parent.mkdir(parents=True, exist_ok=True)
@@ -71,9 +82,8 @@ def go(path: Path, cases: List[Case], ask: Callable[[str], str] = input,
 
 def document(cases: List[Case]) -> str:
     return "\n\n".join([
-        "# The 96 plant cases", "For reading only. Made from plant.jsonl by `python -m benchmark.review`. To approve labels, use "
-        "`python -m benchmark review --cases plant`.", "A model wrote the cases and the translations. "
-        "No fluent speaker has checked the translations.", *map(show, cases)]) + "\n"
+        f"# The {len(cases)} plant cases", "For reading only. Made from plant.jsonl by `python -m benchmark.review`. To approve labels, use "
+        "`python -m benchmark review --cases plant`.", "A model wrote the cases.", *map(show, cases)]) + "\n"
 
 
 if __name__ == "__main__":

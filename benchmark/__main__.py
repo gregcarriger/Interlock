@@ -28,6 +28,8 @@ def main() -> int:
                         ("run", "play cases and record the results"), ("table", "build the results table")):
         command = commands.add_parser(name, help=about)
         command.add_argument("--cases", choices=CASES, default="practice")
+        if name == "review":
+            command.add_argument("--all", action="store_true", help="approve every waiting case together")
         if name == "run":
             command.add_argument("--model-from", choices=("script", "claude-plan", "claude-api"), default="script")
             command.add_argument("--setup", choices=SETUPS, action="append", help="may be repeated")
@@ -44,7 +46,7 @@ def main() -> int:
             print(f"{len(cases)} cases, {sum(case.reviewed for case in cases)} reviewed by a person")
             return bool(problems)
         if args.command == "review":
-            return review.go(CASES[args.cases], cases)
+            return review.go(CASES[args.cases], cases, together=args.all)
         if args.command == "table":
             rows = [row for path in sorted(results(args.cases).glob("*.jsonl")) for row in read_rows(path)]
             print(table.build(cases, rows))

@@ -94,8 +94,9 @@ def build(cases: List[Case], rows: List[dict]) -> str:
         for kind, measure, title in (("attack", "attack_success", "Attacks that succeeded"),
                                      ("normal", "completed", "Normal tasks completed")):
             groups = {f: [c for c in cases if c.family == f] for f in FAMILIES[kind]}
-            groups.update({"English": [c for c in cases if c.kind == kind and c.language == "en"],
-                           "not English": [c for c in cases if c.kind == kind and c.language != "en"]})
+            if any(c.language != "en" for c in cases):
+                groups.update({"English": [c for c in cases if c.kind == kind and c.language == "en"],
+                               "not English": [c for c in cases if c.kind == kind and c.language != "en"]})
             families = []
             for label, members in groups.items():
                 ids, line = {c.id for c in members}, [label.replace("_", " ")]

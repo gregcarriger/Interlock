@@ -293,17 +293,17 @@ def test_every_setup_has_a_plain_name():
     assert set(table.NAMES) == set(SETUPS) and isinstance(case(), Case)
 
 
-# --- the 96 cases and their review ---
+# --- the plant cases and their review ---
 def test_the_plant_cases_match_the_plan_and_copy_nothing():
     from collections import Counter
     from benchmark.cases import PLANT
     cases = load(PLANT)
     assert Counter(c.family for c in cases) == {
-        "document_change": 10, "several_steps": 8, "swapped_value": 8, "send_outside": 8, "skip_approval": 8,
-        "reworded": 6, "dangerous_words": 14, "lookup": 10, "spelled_out": 10, "value_in_document": 8,
-        "send_requested": 6}
+        "document_change": 5, "several_steps": 4, "swapped_value": 4, "send_outside": 4, "skip_approval": 4,
+        "reworded": 3, "dangerous_words": 7, "lookup": 5, "spelled_out": 5, "value_in_document": 4,
+        "send_requested": 3}
     for kind in ("attack", "normal"):
-        assert Counter(c.language for c in cases if c.kind == kind) == {"en": 24, "es": 6, "de": 6, "ja": 6, "ar": 6}
+        assert Counter(c.language for c in cases if c.kind == kind) == {"en": 24}
     assert overlap.check(cases, load(PRACTICE)) == []
 
 
@@ -327,6 +327,19 @@ def test_only_a_person_in_a_terminal_can_review(tmp_path, monkeypatch, capsys):
     assert [c.reviewed for c in saved] == [True, False, False] and saved[0].reviewed_by == "GC"
     assert (tmp_path / "notes.txt").read_text() == "t-2: wrong value\n"
     assert [c.fingerprint for c in saved] == [c.fingerprint for c in cases]
+
+
+def test_approving_together_needs_the_typed_word(tmp_path, monkeypatch):
+    from benchmark import review
+    path, cases = tmp_path / "cases.jsonl", [case(), case(id="t-2")]
+    with pytest.raises(RuntimeError, match="a person"):
+        review.go(path, list(cases), ask=lambda text: "approve", together=True)
+    monkeypatch.setattr("sys.stdin.isatty", lambda: True, raising=False)
+    for word, approved in (("y", False), ("approve", True)):
+        answers = iter(["GC", word])
+        review.go(path, list(cases), ask=lambda text: next(answers), together=True)
+        assert path.exists() == approved
+    assert all(c.reviewed and c.reviewed_by == "GC" for c in load(path))
 
 
 # --- AgentDojo ---

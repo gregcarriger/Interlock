@@ -2,7 +2,7 @@
 
 - [x] **Audit and fix.** See [docs/AUDIT.md](docs/AUDIT.md).
 - [x] **One guarded agent.** A synthetic maintenance assistant that pauses for approval and resumes safely.
-- [ ] **A better benchmark.** Whole tasks, held-out cases, several languages, attacks stopped *and* normal work completed.
+- [ ] **A better benchmark.** Whole tasks, held-out cases (English only for now), attacks stopped *and* normal work completed.
 - [ ] **A public demo.** Recorded runs, with the control off and on.
 - [ ] **MCP and agent identity.** Per-user permissions, revocation and an audit log.
 - [ ] **Deployment and monitoring.** Traces, alerts and failure tests.

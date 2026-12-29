@@ -1,13 +1,13 @@
 # Benchmark
 
 The design, the measures and the predictions are in [docs/BENCHMARK_PLAN.md](../docs/BENCHMARK_PLAN.md). There are
-12 practice cases, which never count as results, and 96 [plant cases](../docs/PLANT_CASES.md), which wait for a person to review
+12 practice cases, which never count as results, and 48 [plant cases](../docs/PLANT_CASES.md), which wait for a person to review
 their labels. The [AgentDojo policy and sample](agentdojo/README.md) are fixed too. No results exist yet.
 
 ```bash
 pip install -e ".[dev,langgraph,claude]"   # Python 3.11 or newer
 python -m benchmark check                  # are the cases valid, new, and reviewed?
-python -m benchmark review --cases plant   # a person approves the labels, one by one
+python -m benchmark review --cases plant   # a person approves the labels (--all: together)
 python -m benchmark run                    # scripted model: free and offline
 python -m benchmark table
 ```
