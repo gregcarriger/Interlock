@@ -34,7 +34,9 @@ jobs:
       - run: pip install -e ".[dev,langgraph,claude,anthropic]"
       - run: python -c "import langgraph, claude_agent_sdk, anthropic"  # or the tests would skip
       - run: pytest -q tests/test_langgraph_agent.py tests/test_claude_agent.py tests/test_plant_scenarios.py
+      - run: pytest -q tests/test_benchmark_runs.py
       - run: python -m examples.plant_assistant
+      - run: python -m benchmark check && python -m benchmark run && python -m benchmark table
   # Installs the built package away from the source, the way a user gets it.
   package:
     runs-on: ubuntu-latest

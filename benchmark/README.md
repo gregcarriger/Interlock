@@ -1,0 +1,34 @@
+# Benchmark
+
+The design, the measures and the predictions are in [docs/BENCHMARK_PLAN.md](../docs/BENCHMARK_PLAN.md). So far there are only
+12 practice cases, which never count as results.
+
+```bash
+pip install -e ".[dev,langgraph,claude]"   # Python 3.11 or newer
+python -m benchmark check                  # are the cases valid, new, and reviewed?
+python -m benchmark run                    # scripted model: free and offline
+python -m benchmark table
+```
+
+Runs are saved one by one. Run the same command again to continue.
+
+## With your own Claude plan
+
+No API key and no extra cost, as long as "usage credits" are off in your Claude settings.
+
+```bash
+python -m benchmark run --model-from claude-plan --max-runs 4
+```
+
+The first time, this prints a sign-in command to run yourself. The sign-in happens in Anthropic's own program and is kept in
+`~/.interlock/claude-plan`, apart from your normal Claude Code. This project never reads it. The batch ends at the plan's
+first limit warning. This is for checks on your own account: anything offered to other people needs an API key.
+
+## With the Claude API
+
+This costs money. It needs `ANTHROPIC_API_KEY` in the environment, and a spending limit for the batch. One run can pass the
+limit by at most the call in progress.
+
+```bash
+python -m benchmark run --model-from claude-api --spend-limit 1 --max-runs 4
+```
