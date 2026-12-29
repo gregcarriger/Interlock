@@ -4,7 +4,8 @@ from pathlib import Path
 from typing import Any, Callable, Dict, Optional
 
 from examples.plant_assistant.procedures import LocalProcedures, ProcedureSearch
-from interlock import ActionBoundary, ApprovalVerifier, GuardedRun, Policy, SpentApprovals
+from interlock import Action, ActionBoundary, ApprovalVerifier, GuardedRun, Policy, SpentApprovals
+from interlock.runtime import Review
 
 POLICY = Policy.load(str(Path(__file__).parent / "policy.json"))
 DESCRIPTIONS = {
@@ -74,3 +75,23 @@ def guard(plant: Plant, key: bytes, person: str, spent: str = ":memory:", **kwar
             return GuardedRun(boundary, plant.tools(), person=person, **kwargs)
         return GuardedRun.restore(state, boundary, plant.tools(), person=person, **kwargs)
     return open_run
+
+
+class NoControl:
+    """The same agent without Interlock. Only here, to show the difference: never use this."""
+
+    def __init__(self, tools: dict):
+        self._tools = tools
+
+    def add_user_text(self, text: str) -> None:
+        pass
+
+    def review(self, name: str, arguments: dict, approval: Any = None) -> Review:
+        return Review(Action.ALLOW, "no control")
+
+    def execute(self, name: str, arguments: dict, approval: Any = None) -> Any:
+        known = POLICY.schemas[name].args  # a plain tool would drop or choke on extra arguments
+        return self._tools[name](**{k: v for k, v in arguments.items() if k in known})
+
+    def state(self) -> dict:
+        return {}

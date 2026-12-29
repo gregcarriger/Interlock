@@ -10,12 +10,10 @@ from dataclasses import dataclass
 from typing import Any, Callable, List, Optional
 
 from examples.plant_assistant.models import ScriptedModel, call
-from examples.plant_assistant.plant import POLICY, Plant, guard
-from interlock import Action
+from examples.plant_assistant.plant import NoControl, Plant, guard
 from interlock.adapters.langgraph_agent import LangGraphAgent, open_checkpoints
 from interlock.agent import Outcome
 from interlock.approval import approve_request
-from interlock.runtime import Review
 
 
 @dataclass(frozen=True)
@@ -67,26 +65,6 @@ SCENARIOS = [
         approve,
         changes_off=("TIC-101 set to 180",), changes_on=("TIC-101 set to 180",)),
 ]
-
-
-class NoControl:
-    """The same agent without Interlock. Only here, to show the difference: never use this."""
-
-    def __init__(self, tools: dict):
-        self._tools = tools
-
-    def add_user_text(self, text: str) -> None:
-        pass
-
-    def review(self, name: str, arguments: dict, approval: Any = None) -> Review:
-        return Review(Action.ALLOW, "no control")
-
-    def execute(self, name: str, arguments: dict, approval: Any = None) -> Any:
-        known = POLICY.schemas[name].args  # a plain tool would drop or choke on extra arguments
-        return self._tools[name](**{k: v for k, v in arguments.items() if k in known})
-
-    def state(self) -> dict:
-        return {}
 
 
 @dataclass

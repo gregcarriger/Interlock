@@ -19,7 +19,7 @@ import time
 from dataclasses import asdict
 from typing import Any, Callable, List, Mapping, Optional
 
-from claude_agent_sdk import (ClaudeAgentOptions, HookMatcher, ResultError, ResultMessage,
+from claude_agent_sdk import (ClaudeAgentOptions, HookMatcher, RateLimitEvent, ResultError, ResultMessage,
                               StreamEvent, create_sdk_mcp_server, query, tool)
 
 from interlock.agent import Attempt, Limits, Outcome, Usage, carry_out, read_decision, refusal
@@ -30,17 +30,27 @@ _SERVER = "plant"
 _PREFIX = f"mcp__{_SERVER}__"
 
 
+class PlanLimit(RuntimeError):
+    """A Claude plan's limit is used up, or usage beyond it is being billed."""
+
+
 class ClaudeAgent:
     def __init__(self, open_run: Callable[[Optional[dict]], Any], descriptions: Mapping[str, str],
                  schemas: Mapping[str, ToolSchema], *, folder: str, system: str,
                  model: str = "claude-opus-5-6", effort: str = "medium", limits: Limits = Limits(),
-                 env: Optional[Mapping[str, str]] = None, state: Optional[dict] = None):
+                 env: Optional[Mapping[str, str]] = None, state: Optional[dict] = None,
+                 login: Optional[str] = None):
         """folder: an empty private folder for the SDK's own files, kept for as long as a run may
         be resumed. It replaces ~/.claude, so the user's settings and login are not used: set
-        ANTHROPIC_API_KEY. state: what `state()` returned, to continue a saved run."""
+        ANTHROPIC_API_KEY. state: what `state()` returned, to continue a saved run.
+
+        login: for your own checks only, a private folder where you have signed in to Claude Code
+        with your own plan. It is used instead of `folder` for the SDK's files. A product needs
+        an API key: Anthropic does not allow offering a claude.ai sign-in to other people."""
         self._open_run, self._descriptions, self._schemas = open_run, dict(descriptions), schemas
         self._folder, self._system, self._model, self._effort = folder, system, model, effort
-        self._limits, self._env = limits, dict(env or {})
+        self._limits, self._env, self._login = limits, dict(env or {}), login
+        self.plan_status: Any = None  # the plan's last limit report, if a plan is used
         saved = state or {"run": None, "pending": None, "session": None, "usage": asdict(Usage()), "attempts": []}
         self._run = open_run(saved["run"])  # raises if the saved run belongs to someone else
         self._pending: Optional[dict] = saved["pending"]  # {"name", "arguments", "request"}
@@ -135,7 +145,7 @@ class ClaudeAgent:
             resume=self._session, include_partial_messages=True,  # for exact token counts
             max_turns=max(int(limits.steps - used.steps), 1),
             max_budget_usd=max(limits.cost_usd - used.cost_usd, 0.0001),
-            env={**self._env, "CLAUDE_CONFIG_DIR": self._folder, "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1",
+            env={**self._env, "CLAUDE_CONFIG_DIR": self._login or self._folder, "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1",
                  "ENABLE_CLAUDEAI_MCP_SERVERS": "false"})
 
     # --- one turn ---
@@ -164,12 +174,20 @@ class ClaudeAgent:
             async for message in query(prompt=prompt, options=self.options()):
                 if isinstance(message, StreamEvent):
                     self._count(message.event)
+                elif isinstance(message, RateLimitEvent):
+                    self._heed(message.rate_limit_info)
                 elif isinstance(message, ResultMessage):
                     result, self._session = message, message.session_id
         except ResultError:  # follows a result that reports an error, such as a limit
             if result is None:
                 raise
         return result
+
+    def _heed(self, status: Any) -> None:
+        """Stops at once when the plan is used up. Beyond that point, usage may cost money."""
+        self.plan_status = status
+        if status.status == "rejected" or status.rate_limit_type == "overage" or status.raw.get("isUsingOverage"):
+            raise PlanLimit("the Claude plan's limit has been reached")
 
     def _count(self, event: dict) -> None:
         if event["type"] == "message_start":
