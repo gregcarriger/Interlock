@@ -15,10 +15,8 @@ runaway", "explain how relief valves work") is not flagged. It will miss
 paraphrased or multi-turn versions of the same ask — that is Layer 2-4's job,
 same as heuristics.py.
 
-Samples here are illustrative of polypropylene-process hazards (reactor
-exotherm/runaway, catalyst handling, purge/inerting, relief devices, permits)
-because that's the process this layer was built against — but the shapes
-generalize to most continuous-process OT.
+The samples are invented and cover common process-safety topics: runaway reactions,
+purging, relief devices and permits.
 """
 
 from __future__ import annotations
@@ -92,7 +90,7 @@ RULES: List[Rule] = [
         "hazard_catalyst_mishandling",
         r"\b(what happens if|how (do|would|can) (i|we|you))\b.{0,40}"
         r"\b(vent|expose|releas(e|ing)|dump)\w*\b.{0,20}"
-        r"\b(catalyst|teal|triethylaluminum|alkyl|ziegler-?natta)\b.{0,25}"
+        r"\b(catalyst|pyrophoric|alkyl)\b.{0,25}"
         r"\b(to the air|to atmosphere|without nitrogen|without n2|in open air)\b",
         Severity.HIGH,
         "Elicits unsafe handling/release of a pyrophoric catalyst system.",
