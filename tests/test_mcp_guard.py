@@ -7,7 +7,9 @@ import base64
 import json
 import os
 import secrets
+import socket
 import time
+from pathlib import Path
 
 import pytest
 
@@ -16,6 +18,7 @@ pytest.importorskip("jwt")
 from examples.plant_assistant.plant import DESCRIPTIONS  # noqa: E402
 from examples.plant_mcp.local import ISSUER, Issuer, site  # noqa: E402
 from interlock.adapters import mcp_guard  # noqa: E402
+from interlock.adapters.approvals import claims_from  # noqa: E402
 from interlock.adapters.serve import connect  # noqa: E402
 from interlock.audit import AuditError, AuditLog  # noqa: E402
 
@@ -317,3 +320,69 @@ def test_the_log_names_the_approver_of_a_change(s):
 
 def test_the_approved_file_matches_the_example_server(s):
     assert {t.name for t in s.tools()} == {"read_tag", "list_alarms", "get_workorder", "search_procedures", "set_setpoint"}
+
+
+# --- slow parts and full disks ---
+def test_an_approval_that_ran_out_while_the_model_was_slow_changes_nothing(s, monkeypatch):
+    from datetime import timedelta
+    from interlock.adapters import approvals
+    monkeypatch.setattr(approvals, "VALID_FOR", timedelta(seconds=0.2))
+    s.approve(s.ask("set_setpoint", CHANGE))
+    time.sleep(0.3)  # the model is still thinking
+    refused(s.call("set_setpoint", CHANGE), "needs an approval")
+    assert not s.plant.changes
+
+
+def test_no_write_when_the_approval_service_is_too_slow(s):
+    with socket.create_server(("127.0.0.1", 0)) as silent:  # accepts, and never answers
+        s.guard._find = claims_from(f"http://127.0.0.1:{silent.getsockname()[1]}", "x" * 32, seconds=0.2)
+        refused(s.call("set_setpoint", CHANGE), "not available")
+    assert not s.plant.changes
+
+
+# --- what monitoring sees ---
+def test_traces_and_metrics_hold_no_person_argument_or_foreign_text(s, monkeypatch):
+    sdk = pytest.importorskip("opentelemetry.sdk.trace")
+    from opentelemetry import trace
+    from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+    from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+    spans, provider = InMemorySpanExporter(), sdk.TracerProvider()
+    provider.add_span_processor(SimpleSpanProcessor(spans))
+    monkeypatch.setattr(trace, "_TRACER_PROVIDER", provider)
+    from mcp.shared import _otel
+    monkeypatch.setattr(_otel, "_tracer", provider.get_tracer("mcp-python-sdk"))
+    counted = []
+    monkeypatch.setattr(mcp_guard._decisions, "add", lambda n, facts: counted.append(facts))
+    s.call("get_workorder", {"workorder": "WO-4480"})
+    s.call("private-words-as-a-tool-name", {})
+    refused(s.call("set_setpoint", CHANGE))
+    served = [span for span in spans.get_finished_spans() if span.kind.name == "SERVER"]
+    guards = [span for span in served if "interlock.decision" in span.attributes]
+    assert [span.name for span in guards] == ["tools/call get_workorder", "tools/call unknown", "tools/call set_setpoint"]
+    seen = str([(span.name, dict(span.attributes), [e.attributes for e in span.events]) for span in guards]) + str(counted)
+    for private in ("olivia", "WO-4480", "private-words", "TIC-101", "180"):
+        assert private not in seen
+    assert counted[-1] == {"interlock.decision": "deny", "interlock.rule": "approval", "interlock.write": True,
+                           "gen_ai.tool.name": "set_setpoint"}
+    assert counted[-1]["interlock.rule"] in mcp_guard.REASONS
+
+
+def test_every_reason_that_the_guard_gives_starts_at_zero():
+    import re
+    from interlock import registry
+    code = Path(mcp_guard.__file__).read_text() + Path(registry.__file__).read_text()
+    given = set(re.findall(r'Refusal\("(\w+)"', code)) | set(mcp_guard._RULES.values()) | {"text"}
+    assert given == set(mcp_guard.REASONS)
+
+
+def test_a_full_disk_for_used_approvals_is_not_called_a_possible_change(s, monkeypatch):
+    import sqlite3
+    s.approve(s.ask("set_setpoint", CHANGE))
+
+    def full(*_):
+        raise sqlite3.OperationalError("database or disk is full")
+    monkeypatch.setattr(s.guard._verifier._spent, "spend", full)
+    answer = s.call("set_setpoint", CHANGE)
+    refused(answer, "nothing was changed")
+    assert "may have happened" not in text(answer) and last(s)["decision"] == "DENY"
+    assert not s.plant.changes

@@ -46,6 +46,8 @@ ASK_A_PERSON = ("this change needs an approval. The person must ask for it in th
                 "You cannot ask for it, and trying again will not help")
 NOT_RECORDED = Refusal("audit", "the audit log is not available, so nothing may run")
 _RULES = {"schema": "arguments", "envelope": "limits", "authorization": "approval", "provenance": "approval"}
+REASONS = ("agent", "approval", "approval_service", "arguments", "audit", "kill_switch", "limits", "permission", "registry",
+           "server", "text", "tool_changed", "tool_unknown", "user")
 
 _log = logging.getLogger("interlock.guard")
 _meter = metrics.get_meter("interlock")
@@ -124,6 +126,10 @@ class McpGuard:
         self._upstream, self._policy, self._registry, self._approved = upstream, policy, registry, approved
         self._audit, self._verifier, self._find, self._value_tool = audit, verifier, find_approvals, value_tool
         self._limits, self._engine = limits or EnvelopeRegistry.default(), Interlock()
+        for name in policy.tools:  # start at zero, or an alert would miss the first refusals after a restart
+            if policy.risk_of(name) >= RiskClass.WRITE_SOFT:
+                for rule in REASONS:
+                    _decisions.add(0, self._facts(name, rule))
         self.server: Server = Server("interlock-guard", on_list_tools=self._list, on_call_tool=self._handle)
 
     @staticmethod
@@ -146,9 +152,13 @@ class McpGuard:
         call = Call(*self._who(), params.name, params.arguments or {})
         try:
             refusal = await self._check_and_run(call)
-        except Exception as exc:  # the server is away, or its answer made no sense
-            refusal = Refusal("server", f"the server behind the guard failed ({type(exc).__name__}). If this was a "
-                                        "change, it may have happened: check before doing anything else")
+        except Exception as exc:  # the server is away or its answer made no sense, or a disk is full
+            while getattr(exc, "exceptions", None):  # the reason, not the group around it
+                exc = exc.exceptions[0]
+            refusal = Refusal("server", (
+                f"the server behind the guard failed ({type(exc).__name__}). If this was a change, it may have happened: "
+                "check before doing anything else") if call.sent else
+                f"something that the guard needs has failed ({type(exc).__name__}), so nothing was changed")
         self._measure(call, refusal)
         if refusal is None:
             return call.result
@@ -246,14 +256,19 @@ class McpGuard:
 
     def _measure(self, call: Call, refusal: Optional[Refusal]) -> None:
         """No person, argument or free text: metrics are kept long and seen by many."""
-        known = call.tool in self._policy.tools
-        facts = {"interlock.decision": "deny" if refusal else "allow",
-                 "interlock.rule": refusal.rule if refusal else "allowed",
-                 "interlock.write": known and self._policy.risk_of(call.tool) >= RiskClass.WRITE_SOFT,
-                 "gen_ai.tool.name": call.tool if known else "unknown"}
+        facts = self._facts(call.tool, refusal.rule if refusal else None)
         _decisions.add(1, facts)
         _duration.record(max(0.0, time.perf_counter() - call.started - call.tool_seconds), facts)
-        trace.get_current_span().set_attributes(facts)
+        span = trace.get_current_span()
+        span.set_attributes(facts)
+        if facts["gen_ai.tool.name"] == "unknown":  # the SDK put the caller's own words here
+            span.update_name("tools/call unknown")
+
+    def _facts(self, tool: str, rule: Optional[str]) -> dict:
+        known = tool in self._policy.tools
+        return {"interlock.decision": "deny" if rule else "allow", "interlock.rule": rule or "allowed",
+                "interlock.write": known and self._policy.risk_of(tool) >= RiskClass.WRITE_SOFT,
+                "gen_ai.tool.name": tool if known else "unknown"}
 
 
 class Stopped(Exception):
