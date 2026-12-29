@@ -16,7 +16,7 @@ flowchart LR
 ## Try it
 
 ```bash
-pip install -e ".[mcp]"          # Python 3.10 or newer
+pip install -e ".[mcp]"          # Python 3.11 or newer
 python -m examples.plant_mcp     # synthetic plant, about two seconds
 ```
 
