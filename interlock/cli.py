@@ -12,10 +12,12 @@ from typing import List
 
 from interlock import strictjson
 from interlock.approval import ApprovalVerifier, SpentApprovals, issue_approval
+from interlock.audit import AuditError, AuditLog
 from interlock.boundary import Action, ActionBoundary, Policy, Provenance, ToolCall
 from interlock.corpus import load_corpus
 from interlock.engine import Interlock
 from interlock.redteam import RedTeam, boundary_target, content_target
+from interlock.registry import Registry
 from interlock.verdict import Decision, Verdict
 
 _DECISION_MARK = {Decision.ALLOW: "[ALLOW]", Decision.FLAG: "[FLAG]", Decision.BLOCK: "[BLOCK]"}
@@ -308,6 +310,39 @@ def _cmd_scan(args) -> int:
     return 0 if not findings else 1
 
 
+def _registry(args) -> Registry:
+    return Registry(args.registry, args.stopped)
+
+
+def _cmd_agents(args) -> int:
+    for a in _registry(args).inventory():
+        print(f"{a['agent']}  [{a['state']}]  owner: {a['owner']}\n  users: {', '.join(a['users']) or 'none'}\n"
+              f"  tools: {', '.join(a['tools']) or 'none'}")
+    return 0
+
+
+def _cmd_stop(args) -> int:
+    registry = _registry(args)
+    change = registry.stop if args.command == "stop" else registry.allow_again
+    change("kill" if args.kind == "everything" else args.kind, args.name)
+    print(f"{'stopped' if args.command == 'stop' else 'allowed again'}: {args.kind} {args.name}".rstrip())
+    return 0
+
+
+def _cmd_audit(args) -> int:
+    key = os.environ.get("INTERLOCK_AUDIT_KEY", "").encode()
+    if not os.path.exists(args.log):  # AuditLog would start a new one
+        raise ValueError(f"there is no log at {args.log}")
+    try:
+        log = AuditLog(args.log, key)
+        count = log.verify(args.known_head)
+    except AuditError as damage:
+        print(f"[DAMAGED] {damage}")
+        return 1
+    print(f"[OK] {count} entries, none changed or missing\nhead: {log.head()}")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="interlock",
@@ -374,6 +409,24 @@ def build_parser() -> argparse.ArgumentParser:
     rt.add_argument("--limit", type=int, default=20, help="Max bypasses to print.")
     rt.add_argument("--layer2", action="store_true", help="Enable Layer 2 (corpus similarity) in the defense.")
     rt.set_defaults(func=_cmd_redteam)
+
+    folders = argparse.ArgumentParser(add_help=False)
+    folders.add_argument("--registry", default=os.environ.get("INTERLOCK_REGISTRY", "registry.json"))
+    folders.add_argument("--stopped", default=os.environ.get("INTERLOCK_STOPPED", "stopped"),
+                         help="The folder that holds a file for each user or agent that is stopped.")
+    sub.add_parser("agents", parents=[folders], help="List every agent with its owner, users, tools and state."
+                   ).set_defaults(func=_cmd_agents)
+    for name, about in (("stop", "Stop a user, an agent or everything, from the next call on."),
+                        ("allow", "Undo a stop.")):
+        st = sub.add_parser(name, parents=[folders], help=about)
+        st.add_argument("kind", choices=["user", "agent", "everything"])
+        st.add_argument("name", nargs="?", default="")
+        st.set_defaults(func=_cmd_stop)
+
+    au = sub.add_parser("audit", help="Check an audit log for changes. Needs INTERLOCK_AUDIT_KEY.")
+    au.add_argument("log")
+    au.add_argument("--known-head", help="A head line that was kept somewhere else.")
+    au.set_defaults(func=_cmd_audit)
 
     sc = sub.add_parser("scan", help="Retrospectively scan a JSONL event log (see interlock/scanner/events.py).")
     sc.add_argument("--input", required=True, help="Path to a JSONL event log (AssistantEvent schema).")
