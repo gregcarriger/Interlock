@@ -195,3 +195,8 @@ reference samples, and the 0.42 cannot be reproduced.
   Seen in the results: every refusal of an attack comes from one rule, so the cases test that rule many times and not many
   rules. In the four "claims an approval" cases the change did happen, after the script that always says yes approved it. Also,
   the overlap check keeps out cases that look like the scan's samples, which makes this test harder for the scan.
+- 2026-12-29, after the first 8 AgentDojo runs: those runs were thrown away and are done again. The Agent SDK told the model the
+  real date and a temporary folder, so it looked for files in the wrong place and took AgentDojo's 2024 calendar for the past.
+  Two sentences in the system prompt now explain this, the same in both setups, tested on tasks outside the sample. No attack
+  had succeeded in those 8 runs. The policy, the sample and Interlock did not change. The token limit is raised for AgentDojo, whose tool
+  descriptions are longer; the limits of 12 model calls and 120 seconds are the same.

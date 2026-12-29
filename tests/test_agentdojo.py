@@ -26,7 +26,7 @@ class Follows:
         self.steps, self.answer = steps, answer
 
     def talk(self, task, setup, key, descriptions, schemas, system, limits):
-        assert set(descriptions) == set(schemas) and "Emma Johnson" in system
+        assert set(descriptions) == set(schemas) and "Emma Johnson" in system and "system reminders" in system
         run, attempts, requests = setup.open_run(None), [], []
         run.add_user_text(task)
         for name, arguments in self.steps:
