@@ -10,17 +10,11 @@ from typing import Any, Callable, Iterable, Iterator, List, Optional, Tuple
 
 from benchmark.cases import Case
 from benchmark.connections import StopHere
+from benchmark.rows import ROOT, read_rows
 from benchmark.setups import open_setup
 from benchmark.world import build, change_of
 
-ROOT = Path(__file__).parent.parent
 TRIES = 3
-
-
-def read_rows(path: Path) -> List[dict]:
-    if not path.exists():
-        return []
-    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
 def order(cases: List[Case], setups: Iterable[str], repeats: int) -> Iterator[Tuple[int, Case, str]]:

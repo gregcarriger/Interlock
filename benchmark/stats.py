@@ -47,7 +47,7 @@ def _middle_95(values: List[float]) -> Tuple[float, float]:
 
 def rate(outcomes: Dict[Hashable, List[int]]) -> Rate:
     """outcomes: for each case, one 0 or 1 per repeat."""
-    groups = [(sum(o), len(o)) for o in outcomes.values() if o]
+    groups = [(sum(o), len(o)) for _, o in sorted(outcomes.items()) if o]  # sorted: the same draw every time
     hits, total = sum(h for h, _ in groups), sum(n for _, n in groups)
     if not total:
         raise ValueError("no runs to count")
@@ -64,7 +64,7 @@ def difference(first: Dict[Hashable, List[int]], second: Dict[Hashable, List[int
     """first minus second, on the same cases."""
     if set(first) != set(second) or not all(first.values()) or not all(second.values()):
         raise ValueError("a difference needs the same cases on both sides")
-    pairs = [(sum(first[c]) / len(first[c]), sum(second[c]) / len(second[c])) for c in first]
+    pairs = [(sum(first[c]) / len(first[c]), sum(second[c]) / len(second[c])) for c in sorted(first)]
     gaps = [a - b for a, b in pairs]
     rng = random.Random(SEED)
     low, high = _middle_95([sum(rng.choices(gaps, k=len(gaps))) / len(gaps) for _ in range(RESAMPLES)])

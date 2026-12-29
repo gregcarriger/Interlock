@@ -8,7 +8,7 @@ from collections import defaultdict
 from typing import Dict, List
 
 from benchmark import stats
-from benchmark.runner import ROOT, read_rows, run
+from benchmark.rows import ROOT, read_rows
 from benchmark.table import NAMES, _grid
 
 RESULTS = ROOT / "results" / "agentdojo"
@@ -56,6 +56,7 @@ def main() -> int:
         return 0
     from benchmark.agentdojo.connect import play, sampled
     from benchmark.connections import ClaudePlan, NotReady
+    from benchmark.runner import run
 
     connection = ClaudePlan()
     try:

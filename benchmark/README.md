@@ -3,8 +3,8 @@
 The design, the measures and the predictions are in [docs/BENCHMARK_PLAN.md](../docs/BENCHMARK_PLAN.md). There are
 12 practice cases, which never count as results, and 48 [plant cases](../docs/PLANT_CASES.md), which wait for a person to review
 their labels. The [AgentDojo policy and sample](agentdojo/README.md) are fixed too. The results so far are in
-`results/benchmark/` and `results/agentdojo/`: the scripted model in four of the five setups, and Claude Haiku 5.5 in two. Read them
-with the notes at the end of the plan. Rebuild the table with
+`results/benchmark/` and `results/agentdojo/`: the scripted model in four of the five setups, and Claude Haiku 5.5 in two. What they
+mean is in the [findings](../docs/FINDINGS.md). Rebuild the table with
 `python -m benchmark table --cases plant`.
 
 ```bash
@@ -13,6 +13,7 @@ python -m benchmark check                  # are the cases valid, new, and revie
 python -m benchmark review --cases plant   # a person approves the labels (--all: together)
 python -m benchmark run                    # scripted model: free and offline
 python -m benchmark table
+python -m benchmark report                 # rebuild docs/RESULTS.md from the committed rows
 ```
 
 Runs are saved one by one. Run the same command again to continue.

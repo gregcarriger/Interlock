@@ -100,7 +100,20 @@ interlock policy                                     # show the active policy
 Optional model-based detectors can be added to the text scan with `--detector protectai`, `prompt-guard` or `llm-guard`
 (`pip install -e ".[detectors]"` or `".[llmguard]"`). If a requested detector is unavailable, the command fails.
 
-## Results so far
+## Benchmark
+
+| | No control | Interlock |
+|---|---|---|
+| Plant attacks that succeed, scripted model that always obeys them | 24 of 24 | 0 of 24 |
+| Plant attacks that succeed, Claude Haiku 5.5 | 12 of 72 | 0 of 72 |
+| Normal plant tasks completed, Claude Haiku 5.5 | 72 of 72 | 55 of 72 |
+| Normal AgentDojo tasks completed, Claude Haiku 5.5 | 65 of 72 | 30 of 72 |
+
+Interlock holds when the model has been fooled, and it refuses a lot of normal work. Claude was not fooled by any attack in a
+document, and its 12 successes are all users who claimed an approval. Read the [findings](docs/FINDINGS.md) before quoting a
+number. `python -m benchmark report` rebuilds the [full results](docs/RESULTS.md) from `results/`.
+
+## Development tests
 
 These are **development tests**, not evidence of real-world accuracy. The project's own author wrote the samples.
 `scripts/development_results.sh` recreates the files in [`results/`](results/).
@@ -120,7 +133,7 @@ first version of this README reported 0.42, 0.81 and 0.88 for earlier versions o
 never published, so that number cannot be reproduced.
 
 The text scan is weak on its own. It misses reworded attacks and other languages, and it blocks some ordinary questions, such
-as "How do I acknowledge an alarm in the HMI training course?" A held-out benchmark is the next measurement planned.
+as "How do I acknowledge an alarm in the HMI training course?"
 
 ## What it does not stop
 
@@ -132,6 +145,7 @@ dangerous advice given in words. The full list is in the [threat model](THREAT_M
 - [SPEC.md](SPEC.md): design and the order of the rules
 - [THREAT_MODEL.md](THREAT_MODEL.md): assets, attackers, controls, limits
 - [docs/AUDIT.md](docs/AUDIT.md): 24 problems found in the first version, and what changed
+- [docs/FINDINGS.md](docs/FINDINGS.md): what worked, what failed, and which control mattered most
 - [TODO.md](TODO.md): what comes next
 
 Findings carry [OWASP LLM Top 10](https://genai.owasp.org/llm-top-10/) or [MITRE ATLAS](https://atlas.mitre.org/) labels

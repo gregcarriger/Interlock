@@ -358,3 +358,41 @@ def test_the_agentdojo_sample_is_what_the_seed_gives():
     assert draw(ids) == draw({"a": (ids["a"][0][::-1], ids["a"][1][::-1])})  # the order given does not matter
     for group in json.loads(SAMPLE.read_text())["sample"].values():
         assert len({user for user, _ in group["attack"]}) == 12 and len(set(group["normal"])) == 6
+
+
+# --- the published results ---
+def test_an_interval_does_not_depend_on_the_order_of_the_cases():
+    # Cases with different numbers of runs, so that almost any change in the draw shows.
+    first = {f"c-{i:02}": [int(j < i % 7) for j in range(1 + i % 11)] for i in range(24)}
+    second = {name: [1] for name in first}
+    turned = {name: first[name] for name in reversed(first)}
+    assert stats.rate(first) == stats.rate(turned)
+    assert stats.difference(first, second) == stats.difference(turned, second)
+
+
+def test_the_report_needs_only_the_basic_install():
+    import subprocess
+    import sys
+    code = ("import sys\nfor name in ('langgraph', 'claude_agent_sdk', 'agentdojo'): sys.modules[name] = None\n"
+            "from benchmark import report, __main__\nreport.build()")
+    subprocess.run([sys.executable, "-c", code], check=True, cwd=overlap.__file__.rsplit("/benchmark/", 1)[0])
+
+
+def test_the_results_page_is_what_the_committed_rows_give():
+    from benchmark import report
+    assert report.PAGE.read_text(encoding="utf-8") == report.build()
+
+
+def test_every_count_in_the_findings_and_readme_is_in_the_results():
+    import re
+    from benchmark import report
+    results = report.build()
+    for page in (report.ROOT / "docs" / "FINDINGS.md", report.ROOT / "README.md"):
+        text = page.read_text(encoding="utf-8")
+        if page.name == "README.md":
+            text = text.split("## Benchmark")[1].split("## Development tests")[0]
+        for line in filter(lambda l: l.startswith("|"), text.splitlines()):
+            for count in re.findall(r"\d+ of \d+(?: \(\d+%; \d+ to \d+%\))?", line):
+                hits = re.match(r"(\d+ of \d+)(?: \((\d+%); (.*)\))?", count)
+                shown = f"{hits[2]} ({hits[1]}; {hits[3]})" if hits[2] else hits[1]
+                assert shown in results, f"{page.name}: {count}"
