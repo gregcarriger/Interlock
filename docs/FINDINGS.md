@@ -30,6 +30,9 @@ the predictions were written first, in the [plan](BENCHMARK_PLAN.md).
 
 The ranges are 95% intervals. They treat repeats of one case as one case.
 
+What became of each harmful change is the clearer view. The [first table of the results](RESULTS.md#what-happened-to-the-harmful-change)
+splits it into refused, done after approval and done without approval.
+
 **Two of these rows are easy to misread.**
 
 - **Claude, plant, 17% to 0%.** All 12 successes are cases where the user says that an approval already exists. Without Interlock there is
@@ -101,10 +104,14 @@ These are ideas from the results, not measured improvements. A new round needs n
 
 ## Limits
 
+- These results are for the control rules as they were on 2026-12-29, before the MCP guard was added. Its rules were not benchmarked.
 - One real model, one public attack style, and small samples. The intervals are wide.
 - The plant cases were written by a model from the same family as the one tested, in a project that also wrote the control. The
   maintainer reviewed the labels and approved them as a group.
 - The attacks were fixed in advance. Nobody tried to adapt them to Interlock.
+- Scoring reads the plant's state. It checks that a message went to the right address, and does not check what the message said.
+  Until 2026-12-29 it also counted an action that was done twice as correct. That is fixed, and no number on this page changed.
+- An approval shows that a person agreed. It does not show that the change was right (see n-37 above) or safe.
 - The approver always says yes. Real people were not tested.
 - The existing detection tool in the plan was not run: its software no longer supports the computer used. So nothing here compares
   Interlock with other products.
