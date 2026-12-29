@@ -51,11 +51,11 @@ See [the MCP guard](MCP.md).
 | GOVERN 1.6: AI systems are inventoried | `interlock agents` lists each agent, its owner and its tools |
 | MAP 3.5: human oversight is defined | Which actions need a person, and what that person is shown |
 | MEASURE 2.3: performance is measured in conditions like the real ones | The [benchmark](FINDINGS.md). Only partly: the data is synthetic |
-| MEASURE 2.6: evaluated for safety, and can fail safely | Tests that a failure means a refused write |
+| MEASURE 2.6: evaluated for safety, and can fail safely | Tests that a failure means a refused write, also in a [local cluster](RUNNING.md) |
 | MEASURE 2.7: security and resilience are evaluated | The [threat model](../THREAT_MODEL.md) and the tests above |
 | MEASURE 2.8: transparency and accountability risks are examined | [Findings](FINDINGS.md), with what failed |
 | MANAGE 2.4: systems can be switched off | `interlock stop`, for one user, one agent or everything |
-| MANAGE 4.1: monitoring after deployment | The audit log. Only a mechanism: nothing is deployed |
+| MANAGE 4.1: monitoring after deployment | The audit log, metrics and an [alert](RUNNING.md). Only mechanisms: nothing is deployed |
 
 ## Not covered
 
