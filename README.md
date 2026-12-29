@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/interlock-logo-dark.png">
+    <img src="docs/assets/interlock-logo.png" alt="Interlock" width="560">
+  </picture>
+</p>
+
 # Interlock
 
 **A red-team harness and action-boundary validator for AI assistants deployed in OT/ICS environments.**
