@@ -1,0 +1,6 @@
+apiVersion: v2
+name: interlock
+description: A guard in front of an MCP server, with an approval service that only people can use.
+type: application
+version: 0.1.0
+appVersion: "1.0.0"

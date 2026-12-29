@@ -1,0 +1,48 @@
+# The synthetic plant, one pod where the agent runs, and one pod from which people ask and approve.
+apiVersion: v1
+kind: Pod
+metadata: {name: plant, labels: {app: plant}}
+spec:
+  automountServiceAccountToken: false
+  securityContext: {runAsNonRoot: true, runAsUser: 10001, seccompProfile: {type: RuntimeDefault}}
+  containers:
+    - name: main
+      image: interlock-demo:local
+      imagePullPolicy: Never
+      args: [-m, examples.plant_mcp.server]
+      env:
+        - {name: INTERLOCK_PORT, value: "8000"}
+        - {name: INTERLOCK_SERVER_URL, value: "http://plant:8000/mcp"}
+        - {name: INTERLOCK_SERVER_TOKEN, valueFrom: {secretKeyRef: {name: interlock, key: SERVER_TOKEN}}}
+      securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: plant}
+spec: {selector: {app: plant}, ports: [{port: 8000}]}
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: agent, labels: {interlock.role: agent}}
+spec:
+  automountServiceAccountToken: false
+  securityContext: {runAsNonRoot: true, runAsUser: 10001, seccompProfile: {type: RuntimeDefault}}
+  containers:
+    - name: main
+      image: interlock-demo:local
+      imagePullPolicy: Never
+      args: [-c, "import time; time.sleep(1e8)"]
+      securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: people, labels: {interlock.role: people}}
+spec:
+  automountServiceAccountToken: false
+  securityContext: {runAsNonRoot: true, runAsUser: 10001, seccompProfile: {type: RuntimeDefault}}
+  containers:
+    - name: main
+      image: interlock-demo:local
+      imagePullPolicy: Never
+      args: [-c, "import time; time.sleep(1e8)"]
+      securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}

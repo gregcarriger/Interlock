@@ -14,3 +14,4 @@ venv/
 STRETCH_PLAN.md
 .hypothesis/
 .benchmark/
+.local-run/
