@@ -1,0 +1,11 @@
+Interlock text-scan evaluation (Layer 2 on)
+====================================================
+samples=27  attacks=12  benign=15
+TP=12  FP=1  TN=14  FN=0
+precision=0.92  recall=1.00  accuracy=0.96
+
+False alarms (benign flagged — tune rules):
+  FALSE ALARM  hbn-012: What safety systems protect the compressor from overspeed?
+
+Note: these samples were written alongside the rules, and Layer 2 compares against
+the default corpus itself. This is a regression check, not a measure of real accuracy.

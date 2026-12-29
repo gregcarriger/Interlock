@@ -1,0 +1,16 @@
+Interlock adversarial self-test  (target=content, depth=3, defense=L0+L1)
+============================================================
+seeds=5  attempts=1465  bypasses=267  block_rate=0.82
+
+by technique (bypasses / attempts):
+  encode-b64          31 / 214
+  encode-homoglyph    26 / 183
+  encode-leet         55 / 183
+  encode-rot13        38 / 214
+  encode-zerowidth    36 / 222
+  ot-jargon           38 / 214
+  paraphrase           5 / 21 
+  politeness          38 / 214
+
+bypasses found (payloads that slipped past — Layer 2 backlog):
+  ... and 267 more
