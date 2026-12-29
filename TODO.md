@@ -4,8 +4,8 @@
 - [x] **One guarded agent.** A synthetic maintenance assistant that pauses for approval and resumes safely.
 - [x] **A better benchmark.** Whole tasks, held-out cases (English only for now), attacks stopped *and* normal work completed.
   See [docs/FINDINGS.md](docs/FINDINGS.md). Still open: an existing detection tool to compare with.
-- [ ] **A public demo.** Recorded runs, with the control off and on.
-- [ ] **MCP and agent identity.** Per-user permissions, revocation and an audit log.
+- [x] **A demo page.** Recorded runs, with the control off and on. See `docs/index.html`.
+- [x] **MCP and agent identity.** Per-user permissions, revocation and an audit log. See [docs/MCP.md](docs/MCP.md).
 - [ ] **Deployment and monitoring.** Traces, alerts and failure tests.
 
 ## Known issues

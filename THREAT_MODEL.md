@@ -8,6 +8,7 @@ Interlock has not been deployed or independently reviewed.
 2. Records: work orders and notes.
 3. Plant data leaving through an outbound tool.
 4. Approvals and the key that signs them.
+5. Access tokens, and the audit log.
 
 ## Trust boundaries
 
@@ -18,6 +19,8 @@ Interlock has not been deployed or independently reviewed.
 | Text typed by the user | Only as far as that user's permissions. Still scanned |
 | Host application: identity, clock, current-value reader, policy files | **Yes. Interlock depends on it** |
 | Approval service and its key | **Yes** |
+| Access-token issuer, and the registry of users and agents | **Yes** |
+| The MCP server behind the guard | Partly. Its descriptions are compared and its output is untrusted text. That it does what it says is trusted |
 | Saved agent state and the used-approvals file | **Yes.** Keep them where the agent and its tools cannot write |
 
 ## Attackers
@@ -25,6 +28,8 @@ Interlock has not been deployed or independently reviewed.
 - **B. A user** who tries to talk the agent past a control.
 - **C. The model itself**, misled or simply wrong.
 - **D. An operator who makes a mistake**, such as 2500 instead of 250.
+- **E. An MCP server that changes its tools** after someone approved them.
+- **F. Someone with a token for another server or user**, or who edits the audit log to hide something.
 
 ## Controls and their tests
 
@@ -40,6 +45,10 @@ Interlock has not been deployed or independently reviewed.
 | B, C: a route around the check in the agent | Graph shape, and a second check in the tool call | `test_the_graph_has_no_route_to_execute_that_avoids_the_check`, `test_even_a_state_forced_straight_into_execute_runs_nothing` |
 | Running an action twice after a crash | The approval is used up first | `test_a_crash_right_after_the_action_does_not_repeat_it` |
 | C: built-in tools of an agent SDK | Switched off, and checked in what the model is offered | `test_the_model_is_offered_only_the_guarded_tools_and_built_in_calls_do_nothing` |
+| E: a tool description changes | The whole definition is compared with the approved one | `test_a_changed_description_never_reaches_the_model_and_the_tool_stops_working` |
+| F: a wrong or passed-on token | Strict audience, and the guard has its own token | `test_a_wrong_token_is_turned_away_before_anything_is_read`, `test_the_callers_token_is_never_passed_on_or_written_down` |
+| B, F: another user's data or approval | Permissions per user and agent; approvals name the person | `test_an_agent_reaches_only_the_data_of_the_user_it_works_for`, `test_one_users_approval_is_useless_to_another` |
+| F: edit the audit log | Signed chain and signed end | `test_any_change_is_noticed_and_the_log_is_not_continued` |
 | Skipping confirmation | `enforce()` raises on CONFIRM | `test_write_that_needs_confirmation_does_not_run` |
 
 ## What Interlock does not stop
@@ -63,3 +72,7 @@ Interlock has not been deployed or independently reviewed.
 12. **Edited saved state.** Someone who can edit it can remove the record of untrusted text. They still cannot forge an
     approval or change an approved action.
 13. **A user who names a value that a document also wants.** The person who approves is then the last check.
+14. **An MCP server that lies from the start**, or that behaves differently without changing its description.
+15. **Older copies of both audit files put back together**, unless the end of the log is also kept somewhere else.
+
+The MCP guard has [limits of its own](docs/MCP.md#limits).
