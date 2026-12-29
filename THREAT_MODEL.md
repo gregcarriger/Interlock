@@ -18,6 +18,7 @@ Interlock has not been deployed or independently reviewed.
 | Text typed by the user | Only as far as that user's permissions. Still scanned |
 | Host application: identity, clock, current-value reader, policy files | **Yes. Interlock depends on it** |
 | Approval service and its key | **Yes** |
+| Saved agent state and the used-approvals file | **Yes.** Keep them where the agent and its tools cannot write |
 
 ## Attackers
 - **A. Someone who can write text the agent will read**, such as a work-order comment.
@@ -36,6 +37,9 @@ Interlock has not been deployed or independently reviewed.
 | C: claim to be trusted | Provenance is not a parameter | `test_g_the_agent_cannot_state_its_own_provenance` |
 | C: odd arguments that dodge a check | Strict schema, one copy checked and run | `test_one_approval_permits_only_the_approved_change` |
 | C, D: unsafe value | Range, step and safety-critical limits | `test_limits_hold_under_a_policy_that_allows_every_write` |
+| B, C: a route around the check in the agent | Graph shape, and a second check in the tool call | `test_the_graph_has_no_route_to_execute_that_avoids_the_check`, `test_even_a_state_forced_straight_into_execute_runs_nothing` |
+| Running an action twice after a crash | The approval is used up first | `test_a_crash_right_after_the_action_does_not_repeat_it` |
+| C: built-in tools of an agent SDK | Switched off, and checked in what the model is offered | `test_the_model_is_offered_only_the_guarded_tools_and_built_in_calls_do_nothing` |
 | Skipping confirmation | `enforce()` raises on CONFIRM | `test_write_that_needs_confirmation_does_not_run` |
 
 ## What Interlock does not stop
@@ -55,4 +59,7 @@ Interlock has not been deployed or independently reviewed.
    YAML policies also keep the last of two duplicate keys; JSON policies reject them.
 9. **Several safe steps that add up to an unsafe one.** Each step is limited, but not the rate over time.
 10. **A forgotten spent-approvals file.** With `:memory:`, a restart forgets which approvals were used. Use a file.
-11. **Overload.** There is no limit on requests or on input size.
+11. **Overload.** An agent run has limits, but nothing limits the number of runs or the input size.
+12. **Edited saved state.** Someone who can edit it can remove the record of untrusted text. They still cannot forge an
+    approval or change an approved action.
+13. **A user who names a value that a document also wants.** The person who approves is then the last check.

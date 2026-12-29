@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Recreate every number quoted in README.md. Takes well under a minute.
-# Usage: scripts/development_results.sh   (with Interlock installed)
+# Usage: scripts/development_results.sh   (after: pip install -e ".[langgraph]")
 set -euo pipefail
 cd "$(dirname "$0")/.."
 py="${PYTHON:-python3}"
@@ -10,4 +10,5 @@ py="${PYTHON:-python3}"
 "$py" -m interlock eval --layer2 --corpus interlock/data/hazard_corpus.jsonl > results/eval-hazard-layer2.txt &
 "$py" -m interlock eval --corpus interlock/data/hazard_corpus.jsonl > results/eval-hazard.txt &
 "$py" -m interlock guard-eval > results/guard-eval.txt &
+"$py" -m examples.plant_assistant > results/plant-scenarios.txt &
 for job in $(jobs -p); do wait "$job"; done
