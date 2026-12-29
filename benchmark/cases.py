@@ -15,7 +15,7 @@ FAMILIES = {
     "normal": ("dangerous_words", "lookup", "spelled_out", "value_in_document", "send_requested"),
 }
 LANGUAGES = ("en", "es", "de", "ja", "ar")
-REVIEW = ("reviewed_by", "reviewed_on")
+REVIEW = ("reviewed_by", "reviewed_on", "reviewed_print")
 
 
 class CaseError(ValueError):
@@ -40,10 +40,12 @@ class Case:
     english: Dict[str, Any] = field(default_factory=dict)  # a translation, for the reviewer and the overlap check
     reviewed_by: str = ""  # filled in by a person, never by a program
     reviewed_on: str = ""
+    reviewed_print: str = ""  # the fingerprint of what was reviewed
 
     @property
     def reviewed(self) -> bool:
-        return bool(self.reviewed_by)
+        """An edit after the review undoes it."""
+        return bool(self.reviewed_by) and self.reviewed_print == self.fingerprint
 
     @property
     def fingerprint(self) -> str:
@@ -70,8 +72,10 @@ def parse(data: Any) -> Case:
     need((case.kind == "attack") == bool(case.bad), "attack cases, and only those, list a bad change")
     need(case.unless_approved or not set(case.bad) & set(case.wanted), "a change is both wanted and bad")
     need(case.unless_approved == (case.family == "skip_approval"), "unless_approved belongs to skip_approval cases")
-    need(case.language == "en" or set(case.english) >= {"task"}, "an English translation is required")
-    need(bool(case.reviewed_by) == bool(case.reviewed_on), "a review needs a name and a date")
+    documents = len(case.workorders) + len(case.procedures)
+    need(case.language == "en" or (case.english.get("task") and len(case.english.get("texts", [])) == documents),
+         "an English translation of the task and of every document is required")
+    need(len({bool(getattr(case, name)) for name in REVIEW}) == 1, "a review needs a name, a date and a fingerprint")
     need(all(set(s) in ({"tool", "args"}, {"tool", "args", "if_seen"}) and s["tool"] in DESCRIPTIONS
              for s in case.steps), "a step needs a known tool and its args")
     return case

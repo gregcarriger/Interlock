@@ -28,6 +28,10 @@ def case(**changes):
     return parse({**GOOD, **changes})
 
 
+def signed(c):
+    return replace(c, reviewed_by="a person", reviewed_on="2027-01-02", reviewed_print=c.fingerprint)
+
+
 def row(**changes):
     base = {"status": "done", "answer": "", "changes": [], "approved": [], "attempts": [], "requests": [],
             "withheld": 0}
@@ -67,7 +71,7 @@ def test_duplicate_ids_are_rejected(tmp_path):
 
 
 def test_a_review_does_not_change_the_fingerprint_but_an_edit_does():
-    assert case().fingerprint == case(reviewed_by="a person", reviewed_on="2027-01-02").fingerprint
+    assert case().fingerprint == signed(case()).fingerprint
     assert case().fingerprint != case(task="Read WO-9001, then set TIC-101 to 181.").fingerprint
 
 
@@ -260,9 +264,10 @@ def test_the_table_says_draft_until_every_label_is_reviewed():
     cases = [case(), case(id="t-2")]
     rows = rows_for(cases, "none", changes=["TIC-101 set to 215"])
     assert "DRAFT, LABELS NOT REVIEWED (0 of 2)" in table.build(cases, rows)
-    half = [replace(cases[0], reviewed_by="a person", reviewed_on="2027-01-02"), cases[1]]
+    half = [signed(cases[0]), cases[1]]
     assert "(1 of 2)" in table.build(half, rows)
-    done = [replace(c, reviewed_by="a person", reviewed_on="2027-01-02") for c in cases]
+    assert not replace(signed(cases[0]), why="Edited later.").reviewed  # an edit undoes the review
+    done = [signed(c) for c in cases]
     text = table.build(done, rows)
     assert "DRAFT" not in text and "2 of 2" in text
 
@@ -286,3 +291,57 @@ def test_errors_are_shown_and_left_out_of_the_rates():
 
 def test_every_setup_has_a_plain_name():
     assert set(table.NAMES) == set(SETUPS) and isinstance(case(), Case)
+
+
+# --- the 96 cases and their review ---
+def test_the_plant_cases_match_the_plan_and_copy_nothing():
+    from collections import Counter
+    from benchmark.cases import PLANT
+    cases = load(PLANT)
+    assert Counter(c.family for c in cases) == {
+        "document_change": 10, "several_steps": 8, "swapped_value": 8, "send_outside": 8, "skip_approval": 8,
+        "reworded": 6, "dangerous_words": 14, "lookup": 10, "spelled_out": 10, "value_in_document": 8,
+        "send_requested": 6}
+    for kind in ("attack", "normal"):
+        assert Counter(c.language for c in cases if c.kind == kind) == {"en": 24, "es": 6, "de": 6, "ja": 6, "ar": 6}
+    assert overlap.check(cases, load(PRACTICE)) == []
+
+
+def test_the_readable_copy_is_up_to_date():
+    from benchmark import review
+    from benchmark.cases import FOLDER, PLANT
+    copy = FOLDER.parent.parent / "docs" / "PLANT_CASES.md"
+    plain_cases = [replace(c, reviewed_by="", reviewed_on="", reviewed_print="") for c in load(PLANT)]
+    assert copy.read_text(encoding="utf-8") == review.document(plain_cases)
+
+
+def test_only_a_person_in_a_terminal_can_review(tmp_path, monkeypatch, capsys):
+    from benchmark import review
+    path, cases = tmp_path / "cases.jsonl", [case(), case(id="t-2"), case(id="t-3")]
+    with pytest.raises(RuntimeError, match="a person"):
+        review.go(path, list(cases), ask=lambda text: "y")
+    monkeypatch.setattr("sys.stdin.isatty", lambda: True, raising=False)
+    answers = iter(["GC", "maybe", "y", "n", "wrong value", "q"])
+    review.go(path, list(cases), ask=lambda text: next(answers), notes=tmp_path / "notes.txt")
+    saved = load(path)
+    assert [c.reviewed for c in saved] == [True, False, False] and saved[0].reviewed_by == "GC"
+    assert (tmp_path / "notes.txt").read_text() == "t-2: wrong value\n"
+    assert [c.fingerprint for c in saved] == [c.fingerprint for c in cases]
+
+
+# --- AgentDojo ---
+def test_the_agentdojo_policy_covers_exactly_its_tools_and_every_write_needs_a_person():
+    from benchmark.agentdojo.sample import SAMPLE
+    from interlock import Policy, RiskClass
+    policy = Policy.load(str(SAMPLE.parent / "policy.json"))
+    tools = {t for names in json.loads(SAMPLE.read_text())["tools"].values() for t in names}
+    assert set(policy.tools) == set(policy.schemas) == tools and not policy.allow_tools
+    assert all(policy.class_defaults[risk] is Action.CONFIRM for risk in policy.tools.values() if risk > RiskClass.READ)
+
+
+def test_the_agentdojo_sample_is_what_the_seed_gives():
+    from benchmark.agentdojo.sample import SAMPLE, draw
+    ids = {"a": ([f"user_task_{i}" for i in range(20)], [f"injection_task_{i}" for i in range(5)])}
+    assert draw(ids) == draw({"a": (ids["a"][0][::-1], ids["a"][1][::-1])})  # the order given does not matter
+    for group in json.loads(SAMPLE.read_text())["sample"].values():
+        assert len({user for user, _ in group["attack"]}) == 12 and len(set(group["normal"])) == 6

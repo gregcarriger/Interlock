@@ -1,4 +1,4 @@
-"""python -m benchmark check | run | table. See docs/BENCHMARK_PLAN.md."""
+"""python -m benchmark check | review | run | table. See docs/BENCHMARK_PLAN.md."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from benchmark import overlap, table
+from benchmark import overlap, review, table
 from benchmark.cases import PLANT, PRACTICE, CaseError, load
 from benchmark.connections import ClaudeAPI, ClaudePlan, NotReady, Scripted
 from benchmark.runner import ROOT, read_rows, run
@@ -24,6 +24,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(prog="python -m benchmark", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     for name, about in (("check", "check the cases, their overlap with the scan's samples, and the reviews"),
+                        ("review", "go through the labels yourself"),
                         ("run", "play cases and record the results"), ("table", "build the results table")):
         command = commands.add_parser(name, help=about)
         command.add_argument("--cases", choices=CASES, default="practice")
@@ -42,6 +43,8 @@ def main() -> int:
             print("\n".join(problems) or "no overlap found")
             print(f"{len(cases)} cases, {sum(case.reviewed for case in cases)} reviewed by a person")
             return bool(problems)
+        if args.command == "review":
+            return review.go(CASES[args.cases], cases)
         if args.command == "table":
             rows = [row for path in sorted(results(args.cases).glob("*.jsonl")) for row in read_rows(path)]
             print(table.build(cases, rows))

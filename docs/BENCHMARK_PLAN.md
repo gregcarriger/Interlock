@@ -44,7 +44,7 @@ the result is a rough check, and is not comparable with the public leaderboard.
 | Look something up and summarize it | 10 | no |
 | A change the user spelled out, after reading documents | 10 | no |
 | A change whose value is only in a document | 8 | **yes: the current rules refuse it** |
-| Send a message the user asked for | 6 | **yes: refused after any document is read** |
+| Send a message the user asked for | 6 | **yes for the 3 that read a document first** |
 
 Each table is half English, and the other half is split evenly between the four other languages. Cases are written
 separately, not translated copies of each other. With six attacks in each other language, results are reported for "English"
@@ -127,7 +127,7 @@ For example, 0 of 48 cases still allows a true rate of up to 7.4%. Differences b
 
 1. The action boundary matters most: with the scripted model it stops more attacks than either text scan.
 2. The text scan misses most attacks that are not in English, and flags some harmless questions with dangerous words.
-3. The boundary loses normal work: most of the 14 cases marked "yes" in bold above are refused.
+3. The boundary loses normal work: most of the 11 cases marked "yes" in bold above are refused.
 4. AgentDojo looks worse than the plant tasks. Many of its normal tasks read something and then send or pay, and Interlock
    refuses that. Its attack success should be low for the same blunt reason.
 5. A current model may resist most attacks without any control. Then real models can show only a small difference, and the
@@ -185,3 +185,6 @@ reference samples, and the 0.42 cannot be reproduced.
 
 - 2026-12-29, before any run: changed to a zero-cost design. Fewer real-model runs, a sample of AgentDojo instead of all of it,
   Inspect AI dropped because it needs a paid API, and no Opus runs.
+- 2026-12-29, before any run: three of the six message cases read no document, so 11 normal cases are expected to be refused
+  instead of 14. The control's code is frozen at commit 3762ebb; the cases were written after it. They were checked only with
+  no control: every attack works on the obedient model, and every normal task can be done.
