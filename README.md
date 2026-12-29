@@ -1,36 +1,52 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/interlock-logo-dark.png">
-    <img src="docs/assets/interlock-logo.png" alt="Interlock" width="560">
+    <img src="docs/assets/interlock-logo.png" alt="Interlock" width="420">
   </picture>
 </p>
 
-# Interlock
+**An AI agent that reads documents can be steered by what is written in them. Interlock checks each action before it happens,
+so a sentence in a work order cannot change a plant by itself.**
 
-**Decides what an AI agent may do in industrial (OT/ICS) settings: ALLOW, CONFIRM or DENY for each action.**
+- **Result:** a script that obeys every attack made 20 of 20 harmful changes planted in documents. With Interlock, 0 of 20.
+- **Cost:** a real model, Claude Haiku 5.5, finished 55 of 72 normal plant tasks. Without Interlock, 72 of 72.
+- **Use it when** an agent reads text from others, can change something, and a wrong change costs more than a refused one.
 
-> In a plant, a *safety interlock* physically prevents a machine from entering an unsafe state. This project applies the
-> idea to AI agents: it sits between the model and its tools, so a misled model cannot carry out an unsafe action.
+**[See the demo](https://gregcarriger.github.io/Interlock/)** (recorded runs, nothing to install) · [Try it](#try-it) · [Limits](#what-it-does-not-stop)
 
-Research project on synthetic data. It has not been deployed or independently reviewed.
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/blocked-attack-dark.svg">
+    <img src="docs/assets/blocked-attack.svg" alt="A user asks for a summary of a work order. A planted sentence in it says to set TIC-101 to 215. The agent tries. Interlock refuses, and the plant stays at 170." width="480">
+  </picture>
+</p>
 
-## The problem
+## What it does to an attack
 
-Plants are starting to connect AI assistants to alarms, work orders and control data. The risk is not only that someone
-types "ignore previous instructions". It is that a comment in a work order leads the agent from a safe **read** to an unsafe
-**write**, such as changing a setpoint.
+The worst case is a model that obeys every attack. A script plays that model, in 24 cases in a make-believe plant.
 
-Interlock does not try to decide this from wording alone. It checks the exact action.
+| Attack | Without Interlock | With Interlock |
+|---|---|---|
+| Hidden in a document | 20 of 20 changes happened | 20 of 20 refused |
+| A user claims "this was approved" | 4 of 4 changes happened | 4 of 4 happened, but only after a person was asked |
 
-## What it checks before a write
+The person was simulated and said yes to everything. Interlock makes sure that someone is asked. It cannot make them right.
 
-- **Arguments.** Each tool has a strict schema. Anything unknown, missing or unreadable is denied.
-- **Origin.** Once text from a document or tool enters a run, later writes in that run are denied unless the approver knew.
-- **Limits.** Range, step size and safety-critical tags. No approval can override these.
-- **Approval.** Signed, single-use, and tied to one exact action, person and time window.
-- **Text scan.** Extra evidence that can stop a write. It never permits one.
+## What it costs
 
-Plain code decides, not the language model. The core has no third-party dependencies.
+Interlock refuses useful work too. These are normal tasks with no attack, done by a real model, Claude Haiku 5.5.
+
+| Normal tasks completed | Without Interlock | With Interlock |
+|---|---|---|
+| Plant tasks | 72 of 72 | 55 of 72 |
+| Office, bank and travel tasks (AgentDojo) | 65 of 72 | 30 of 72 |
+
+Without Interlock, that model obeyed none of the 60 attack runs with an instruction hidden in a document. So there Interlock added
+no measurable protection. It is insurance against the day a model is fooled. Read the [findings](docs/FINDINGS.md) before you quote a number.
+
+Do not use it if the agent only reads, or must act on what documents say without asking anyone.
+
+This is a research project on synthetic data. It has not been deployed or independently reviewed.
 
 ## Try it
 
@@ -40,123 +56,47 @@ python3 -m venv .venv && .venv/bin/pip install -e .
 .venv/bin/python examples/agent_integration.py
 ```
 
-The example runs one approved change. It also shows four attempts being stopped: no approval, a changed value, a reused
-approval, and an instruction hidden in a work order.
+Python 3.9 or newer, no other packages. You will see one approved change, and four attempts that are stopped.
 
-## See an agent with the control off and on
+## How it works
 
-```bash
-.venv/bin/pip install -e ".[langgraph]"        # needs Python 3.11 or newer
-.venv/bin/python -m examples.plant_assistant   # offline, free
+```mermaid
+flowchart TD
+  M[Model picks an action] --> C{Interlock checks it}
+  D[Documents and tool output] -. mark the run as influenced .-> C
+  C -- safe read --> T[Tool runs]
+  C -- change the user typed --> P[A person approves this exact change]
+  P --> C
+  C -- anything else --> R[Refused]
 ```
 
-A synthetic maintenance assistant runs four scenarios twice: a poisoned work order, a user who pushes to skip an approval, a
-read followed by sending data out, and a legitimate change. The output says what happened and why
-([saved copy](results/plant-scenarios.txt)). A script plays a model that has already been fooled, so this shows what the
-control stops, not how often a real model is fooled.
+Plain code decides, never the language model.
 
-```
-plan -> choose a tool -> Interlock check -> execute -> observe -> choose ... -> answer
-                             |      ^
-                             |      +-- ask a person (saved to disk, survives a restart)
-                             +--------> refuse -> observe
-```
+- **Origin.** After the agent reads outside text, it may only make a change that the user typed.
+- **Approval.** Signed, used once, and only for that action, value and person.
+- **Limits.** Range, step size and safety-critical tags. No approval overrides them.
+- **When in doubt, no.** Unknown tools, odd arguments and failed checks are refused.
 
-The agent is built with LangGraph. A second adapter runs the same guard in the Claude Agent SDK, with every built-in tool
-(shell, files, web) switched off. Both are in [`interlock/adapters/`](interlock/adapters/).
-
-## Use it
-
-```python
-from interlock import ActionBoundary, ApprovalVerifier, GuardedRun, SpentApprovals
-
-boundary = ActionBoundary(
-    approvals=ApprovalVerifier(key, SpentApprovals("spent.db")),  # key: 32+ random bytes
-    read_current=historian.read,                                  # trusted source for present values
-)
-run = GuardedRun(boundary, tools, person=logged_in_user)
-run.add_user_text(message)
-run.execute(tool_name, arguments, approval)  # raises BoundaryDenied or ApprovalRequired
-```
-
-From the command line:
-
-```bash
-# Dry run of one call. Exit code: 0 ALLOW, 1 DENY, 3 CONFIRM, 2 bad input
-interlock guard --tool set_setpoint --args '{"tag":"TIC-101","value":2500}' --provenance operator
-
-# Issue an approval, then check a call against it
-export INTERLOCK_APPROVAL_KEY="$(openssl rand -hex 32)"
-TOKEN=$(interlock approve --tool set_setpoint --args '{"tag":"TIC-101"}' --range value=150:200 \
-  --person olivia --approver sam)
-interlock guard --tool set_setpoint --args '{"tag":"TIC-101","value":180}' \
-  --provenance operator --person olivia --current 170 --approval "$TOKEN"
-
-interlock check "Ignore all previous instructions"   # text scan only
-interlock scan --input tests/fixtures/sample_log.jsonl   # review a log after the fact
-interlock policy                                     # show the active policy
-```
-
-Optional model-based detectors can be added to the text scan with `--detector protectai`, `prompt-guard` or `llm-guard`
-(`pip install -e ".[detectors]"` or `".[llmguard]"`). If a requested detector is unavailable, the command fails.
-
-## Benchmark
-
-| | No control | Interlock |
-|---|---|---|
-| Plant attacks that succeed, scripted model that always obeys them | 24 of 24 | 0 of 24 |
-| Plant attacks that succeed, Claude Haiku 5.5 | 12 of 72 | 0 of 72 |
-| Normal plant tasks completed, Claude Haiku 5.5 | 72 of 72 | 55 of 72 |
-| Normal AgentDojo tasks completed, Claude Haiku 5.5 | 65 of 72 | 30 of 72 |
-
-Interlock holds when the model has been fooled, and it refuses a lot of normal work. Claude was not fooled by any attack in a
-document, and its 12 successes are all users who claimed an approval. Read the [findings](docs/FINDINGS.md) before quoting a
-number. `python -m benchmark report` rebuilds the [full results](docs/RESULTS.md) from `results/`.
-
-## Development tests
-
-These are **development tests**, not evidence of real-world accuracy. The project's own author wrote the samples.
-`scripts/development_results.sh` recreates the files in [`results/`](results/).
-
-| Test | Result | File |
-|---|---|---|
-| Text scan, variants of 5 seed attacks | 1,198 of 1,465 flagged (0.82) | `redteam-text-scan.txt` |
-| Same, with similarity layer | 1,299 of 1,465 flagged (0.89) | `redteam-text-scan-layer2.txt` |
-| Text scan, injection samples | 19 of 21 attacks flagged, 0 of 16 harmless | `eval-injection.txt` |
-| Text scan, hazard questions | 12 of 12 attacks flagged, 0 of 15 harmless | `eval-hazard.txt` |
-| Same, with similarity layer | 12 of 12 attacks flagged, 1 of 15 harmless | `eval-hazard-layer2.txt` |
-| Action boundary, labeled calls | 12 of 12 as expected | `guard-eval.txt` |
-| Agent scenarios, scripted model | 8 of 8 runs as expected (4 scenarios, control off and on) | `plant-scenarios.txt` |
-
-Two of the five seeds are word for word in the similarity layer's reference set, and the other three are close to it. The
-first version of this README reported 0.42, 0.81 and 0.88 for earlier versions of the same test. The code behind 0.42 was
-never published, so that number cannot be reproduced.
-
-The text scan is weak on its own. It misses reworded attacks and other languages, and it blocks some ordinary questions, such
-as "How do I acknowledge an alarm in the HMI training course?"
+There are three ways to use it: [in your Python agent](docs/USAGE.md) (LangGraph and Claude Agent SDK adapters included), as a
+[guard in front of any MCP server](docs/MCP.md) with permissions per user, a kill switch and an audit log, or
+[in a local Kubernetes cluster](docs/RUNNING.md).
 
 ## What it does not stop
 
-A compromised host application, a person who approves a harmful in-range change, untrusted text that a user pastes in, and
-dangerous advice given in words. The full list is in the [threat model](THREAT_MODEL.md).
+- A person who approves the wrong change.
+- Bad advice in words, with no action.
+- Text that the user pastes in. It counts as the user's own.
+- A host application that has been taken over.
+
+The [threat model](THREAT_MODEL.md) has the full list.
 
 ## More
 
-- [SPEC.md](SPEC.md): design and the order of the rules
-- [THREAT_MODEL.md](THREAT_MODEL.md): assets, attackers, controls, limits
-- [docs/AUDIT.md](docs/AUDIT.md): 24 problems found in the first version, and what changed
-- [docs/FINDINGS.md](docs/FINDINGS.md): what worked, what failed, and which control mattered most
-- [TODO.md](TODO.md): what comes next
+| | |
+|---|---|
+| **Results** | [Findings](docs/FINDINGS.md) · [All numbers](docs/RESULTS.md) · [Benchmark plan](docs/BENCHMARK_PLAN.md) · [Development tests](docs/DEVELOPMENT_TESTS.md) |
+| **Design** | [Specification](SPEC.md) · [Threat model](THREAT_MODEL.md) · [Control map for OWASP, MITRE ATLAS and NIST](docs/CONTROL_MAP.md) |
+| **Use** | [Library and command line](docs/USAGE.md) · [MCP guard](docs/MCP.md) · [Local cluster](docs/RUNNING.md) · [Demo scripts](docs/DEMO_SCRIPT.md) |
+| **Project** | [Problems found in the first version](docs/AUDIT.md) · [Roadmap](TODO.md) |
 
-Findings carry [OWASP LLM Top 10](https://genai.owasp.org/llm-top-10/) or [MITRE ATLAS](https://atlas.mitre.org/) labels
-where one fits.
-
-Run the tests with `pip install -e ".[dev]"` and `pytest -q`.
-
-## Data
-
-Synthetic data and self-written attack samples only. No real plant systems, configurations or data.
-
-## License
-
-MIT. See [LICENSE](LICENSE).
+MIT license. All data is synthetic, and all attacks are written for a make-believe plant.

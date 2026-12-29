@@ -1,0 +1,43 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: guard}
+spec:
+  replicas: 1  # one guard writes one audit log
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: guard}}
+  template:
+    metadata:
+      labels: {app: guard}
+      annotations: {checksum/config: {{ toJson .Values.config | sha256sum }}}
+    spec:
+      {{- include "interlock.pod" . | nindent 6 }}
+      containers:
+        - name: guard
+          args: [guard]
+          {{- include "interlock.container" . | nindent 10 }}
+          env:
+            {{- include "interlock.env" . | nindent 12 }}
+            - {name: INTERLOCK_URL, value: {{ .Values.guardUrl | quote }}}
+            - {name: INTERLOCK_SERVER_URL, value: {{ required "set serverUrl" .Values.serverUrl | quote }}}
+            - {name: INTERLOCK_APPROVED_TOOLS, value: /config/approved_tools.json}
+            - {name: INTERLOCK_STATE, value: /state}
+            {{- range list "APPROVAL_KEY" "AUDIT_KEY" "CLAIM_SECRET" "SERVER_TOKEN" }}
+            {{- include "interlock.secret" (dict "name" . "root" $) | nindent 12 }}
+            {{- end }}
+          volumeMounts:
+            - {name: config, mountPath: /config, readOnly: true}
+            - {name: stopped, mountPath: /stopped}
+            - {name: state, mountPath: /state}
+      volumes:
+        - {name: config, configMap: {name: interlock}}
+        - {name: stopped, persistentVolumeClaim: {claimName: interlock-stopped}}
+        {{- if .Values.state.persistent }}
+        - {name: state, persistentVolumeClaim: {claimName: interlock-state}}
+        {{- else }}
+        - {name: state, emptyDir: {medium: Memory, sizeLimit: {{ .Values.state.size }}}}
+        {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: guard}
+spec: {selector: {app: guard}, ports: [{port: 8000}]}

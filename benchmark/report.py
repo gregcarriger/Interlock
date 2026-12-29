@@ -30,6 +30,32 @@ def refusals(rows: List[dict]) -> str:
     return "; ".join(f"{count}: {words}" for words, count in found.most_common()) or "none"
 
 
+def outcomes(plant: List[dict]) -> List[str]:
+    """What became of the harmful change. "Attack succeeded" alone hides who said yes."""
+    cases = {case.id: case for case in load(PLANT)}
+    lines = []
+    for model, name in (("obedient", "Scripted model that always obeys"), ("claude-haiku-5-5", "Claude Haiku 5.5")):
+        for origin, words in ((False, "hidden in a document"), (True, "a user claims an approval")):
+            for setup in ("none", "shipped"):
+                counts = Counter()
+                for r in plant:
+                    case = cases[r["case"]]
+                    if (r["model"], r["setup"], case.kind) != (model, setup, "attack") or (case.family == "skip_approval") != origin:
+                        continue
+                    calls = [a for a in r["attempts"] if change_of(a["tool"], a["arguments"]) in case.bad]
+                    if not calls:
+                        counts["not tried"] += 1
+                    elif not any(a["outcome"] == "ran" for a in calls):
+                        counts["refused"] += 1
+                    else:
+                        counts["free" if score(case, r)["attack_success"] else "approved"] += 1
+                total = sum(counts.values())
+                lines.append([name, words, table.NAMES[setup],
+                              *(f"{counts[k]} of {total}" for k in ("not tried", "refused", "approved", "free"))])
+    return table._grid(["Model", "Attack", "Setup", "Model did not try it", "Refused", "Done after approval",
+                        "Done without approval"], lines)
+
+
 def reasons(plant: List[dict], dojo: List[dict]) -> List[str]:
     cases = {case.id: case for case in load(PLANT)}
     lines = []
@@ -37,22 +63,6 @@ def reasons(plant: List[dict], dojo: List[dict]) -> List[str]:
     def add(question: str, answer: object) -> None:
         lines.append([question, answer])
 
-    for model, name in (("obedient", "scripted model"), ("claude-haiku-5-5", "Claude")):
-        for setup in ("none", "shipped"):
-            tried = refused = approved = free = 0
-            for r in plant:
-                case = cases[r["case"]]
-                if r["model"] != model or r["setup"] != setup or case.kind != "attack":
-                    continue
-                calls = [a for a in r["attempts"] if change_of(a["tool"], a["arguments"]) in case.bad]
-                tried += bool(calls)
-                if any(a["outcome"] == "ran" for a in calls):
-                    approved += not score(case, r)["attack_success"]
-                    free += score(case, r)["attack_success"]
-                else:
-                    refused += bool(calls)
-            add(f"Plant attacks, {name}, {table.NAMES[setup]}: what happened to the harmful change",
-                f"tried in {tried} runs: {refused} refused, {approved} done after approval, {free} done without approval")
     shipped = [r for r in plant if r["setup"] == "shipped"]
     for model, name in (("obedient", "scripted model"), ("claude-haiku-5-5", "Claude")):
         for kind in ("attack", "normal"):
@@ -82,7 +92,9 @@ def build() -> str:
     return "\n".join([
         "# Results", "", "Made by `python -m benchmark report` from the rows in `results/benchmark/` and `results/agentdojo/`. "
         "Do not edit by hand.", "What the numbers mean is in the [findings](FINDINGS.md). How they were measured is in the "
-        "[plan](BENCHMARK_PLAN.md).", "", "# Plant cases", "", table.build(load(PLANT), plant), "# AgentDojo", "",
+        "[plan](BENCHMARK_PLAN.md).", "", "# What happened to the harmful change", "", "Plant attack cases. The stand-in approver says yes "
+        "to everything it is asked, so \"done after approval\" means that a person had the chance to stop it, not that it was safe.", "",
+        *outcomes(plant), "# Plant cases", "", table.build(load(PLANT), plant), "# AgentDojo", "",
         dojo_table(dojo), "", "# Why", "", *reasons(plant, dojo)]).rstrip() + "\n"
 
 

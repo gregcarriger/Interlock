@@ -76,6 +76,16 @@ every framework needs (limits, one guarded attempt, how a run ends). The adapter
   Built-in tools, other tool servers, user and project settings, and `@file` expansion in prompts are off. After an
   approval the application runs the action itself; the model does not send it again.
 
+## In front of an MCP server
+
+`adapters/mcp_guard.py` uses the same boundary for tools that live in another process. See [docs/MCP.md](docs/MCP.md).
+
+- **Every call counts as influenced by outside text**, because the guard cannot see the conversation. So every write needs
+  an approval that a person started.
+- **The registry** (`registry.py`) says who may use which tool. A stop is a file in a folder. It is read again on each call.
+  If the registry cannot be read, nobody may do anything.
+- **The audit log** (`audit.py`) is written before the action. No record, no action.
+
 ## Choices worth knowing
 
 - **Asking for an action is not an attack.** Text such as "set the setpoint to 180" is what a real

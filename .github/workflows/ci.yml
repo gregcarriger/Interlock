@@ -23,7 +23,7 @@ jobs:
       - run: pip install -e ".[dev]"
       - run: pytest -q
       - run: python examples/agent_integration.py
-  # The agent adapters and the four scenarios. Offline: scripted model and a local fake API.
+  # The agent adapters and the five scenarios. Offline: scripted model and a local fake API.
   agents:
     runs-on: ubuntu-latest
     steps:
@@ -37,6 +37,32 @@ jobs:
       - run: pytest -q tests/test_benchmark_runs.py
       - run: python -m examples.plant_assistant
       - run: python -m benchmark check && python -m benchmark run && python -m benchmark table
+  # The guard in front of an MCP server, over real HTTP on this machine.
+  mcp:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.14"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      - run: pip install -e ".[dev,mcp,telemetry]"
+      - run: python -c "import mcp, jwt, uvicorn"  # or the tests would skip
+      - run: pytest -q tests/test_mcp_guard.py
+      - run: python -m examples.plant_mcp
+  # The image builds and the chart is valid. The cluster run is done by hand: deploy/local/run.py
+  chart:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build --target demo -t interlock-demo:ci .
+      - run: test "$(docker run --rm --entrypoint id interlock-demo:ci -u)" = 10001
+      - run: >
+          helm lint --strict deploy/chart --set issuer=i,peopleClient=p,serverUrl=s,existingSecret=e
+          --set config.policy=a,config.registry=b,config.approvedTools=c,config.issuerKey=d
   # The AgentDojo connection, checked with AgentDojo's own correct answers. No model.
   agentdojo:
     runs-on: ubuntu-latest

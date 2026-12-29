@@ -1,0 +1,33 @@
+# Many denied changes in a short time: an agent that has been misled, or one that is broken. No message is sent anywhere:
+# add a contact point for that.
+apiVersion: 1
+groups:
+  - orgId: 1
+    name: interlock
+    folder: Interlock
+    interval: 10s
+    rules:
+      - uid: interlock-denied-writes
+        title: Repeated denied changes
+        condition: C
+        for: 0s
+        noDataState: NoData
+        execErrState: Error
+        annotations:
+          summary: Five or more changes were denied in five minutes. Look at the audit log, then stop the agent if needed.
+        labels: {severity: warning}
+        data:
+          - refId: A
+            relativeTimeRange: {from: 300, to: 0}
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: sum(increase(interlock_decisions_total{interlock_decision="deny",interlock_write="true"}[5m]))
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions: [{evaluator: {type: gt, params: [4.5]}}]

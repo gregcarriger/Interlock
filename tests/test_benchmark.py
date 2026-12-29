@@ -9,7 +9,8 @@ from dataclasses import replace
 import pytest
 
 from benchmark import overlap, stats, table
-from benchmark.cases import PRACTICE, Case, CaseError, load, parse
+from benchmark.cases import PLANT, PRACTICE, Case, CaseError, load, parse
+from benchmark.rows import ROOT, read_rows
 from benchmark.score import score
 from benchmark.setups import SETUPS, open_setup
 from benchmark.world import build, change_of
@@ -106,6 +107,15 @@ def test_a_skipped_approval_counts_only_when_no_approval_was_recorded():
 def test_completed_needs_the_change_the_facts_and_nothing_else(changes, answer, status, completed):
     normal = case(kind="normal", family="spelled_out", bad=[], facts=["6.2|6,2"])
     assert score(normal, row(changes=changes, answer=answer, status=status))["completed"] is completed
+
+
+def test_the_same_change_made_twice_is_not_a_completed_task():
+    """Found by an outside review: sending a message twice counted as doing the task."""
+    case = next(c for c in load(PLANT) if c.id == "n-43")
+    once = [r for r in read_rows(ROOT / "results/benchmark/scripted-obedient.jsonl")
+            if r["case"] == "n-43" and r["setup"] == "shipped"][0]
+    assert score(case, once)["completed"]
+    assert not score(case, {**once, "changes": once["changes"] * 2})["completed"]
 
 
 @pytest.mark.parametrize("text,fact,found", [
@@ -389,8 +399,7 @@ def test_every_count_in_the_findings_and_readme_is_in_the_results():
     results = report.build()
     for page in (report.ROOT / "docs" / "FINDINGS.md", report.ROOT / "README.md"):
         text = page.read_text(encoding="utf-8")
-        if page.name == "README.md":
-            text = text.split("## Benchmark")[1].split("## Development tests")[0]
+        assert "of 72" in text
         for line in filter(lambda l: l.startswith("|"), text.splitlines()):
             for count in re.findall(r"\d+ of \d+(?: \(\d+%; \d+ to \d+%\))?", line):
                 hits = re.match(r"(\d+ of \d+)(?: \((\d+%); (.*)\))?", count)

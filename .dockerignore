@@ -1,0 +1,7 @@
+*
+!pyproject.toml
+!docs/PYPI.md
+!LICENSE
+!interlock
+!examples
+**/__pycache__

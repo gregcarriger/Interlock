@@ -1,0 +1,26 @@
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: interlock}
+data:
+  policy.json: {{ required "set config.policy" .Values.config.policy | quote }}
+  registry.json: {{ required "set config.registry" .Values.config.registry | quote }}
+  approved_tools.json: {{ required "set config.approvedTools" .Values.config.approvedTools | quote }}
+  issuer.pem: {{ required "set config.issuerKey" .Values.config.issuerKey | quote }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: interlock-stopped}
+spec:
+  accessModes: [{{ .Values.stopped.accessMode }}]
+  resources: {requests: {storage: 10Mi}}
+{{- if .Values.state.persistent }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: interlock-state
+  annotations: {helm.sh/resource-policy: keep}  # an uninstall must not delete the audit log
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: {requests: {storage: {{ .Values.state.size }}}}
+{{- end }}

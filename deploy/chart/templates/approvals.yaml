@@ -1,0 +1,34 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: approvals}
+spec:
+  replicas: 1  # requests are kept in memory
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: approvals}}
+  template:
+    metadata:
+      labels: {app: approvals}
+      annotations: {checksum/config: {{ toJson .Values.config | sha256sum }}}
+    spec:
+      {{- include "interlock.pod" . | nindent 6 }}
+      containers:
+        - name: approvals
+          args: [approvals]
+          {{- include "interlock.container" . | nindent 10 }}
+          env:
+            {{- include "interlock.env" . | nindent 12 }}
+            - {name: INTERLOCK_PEOPLE_CLIENT, value: {{ required "set peopleClient" .Values.peopleClient | quote }}}
+            {{- range list "APPROVAL_KEY" "CLAIM_SECRET" }}
+            {{- include "interlock.secret" (dict "name" . "root" $) | nindent 12 }}
+            {{- end }}
+          volumeMounts:
+            - {name: config, mountPath: /config, readOnly: true}
+            - {name: stopped, mountPath: /stopped, readOnly: true}
+      volumes:
+        - {name: config, configMap: {name: interlock}}
+        - {name: stopped, persistentVolumeClaim: {claimName: interlock-stopped}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: approvals}
+spec: {selector: {app: approvals}, ports: [{port: 8000}]}

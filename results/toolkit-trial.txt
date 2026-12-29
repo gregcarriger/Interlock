@@ -1,0 +1,12 @@
+agentmesh-platform 3.7.0, agent-os-kernel 3.7.0, 37 packages installed
+
+Audit log
+  default log, a decision changed from DENY to ALLOW: NOT noticed
+  signed file, a decision changed: noticed
+  signed file, an entry removed from the middle: noticed
+  signed file, the last entry removed: NOT noticed
+  signed file, every entry removed: NOT noticed
+Tool changes
+  description changed: noticed
+  the changed tool is registered again, then checked: NOT noticed
+  the same check in a new process, which starts with an empty list: NOT noticed

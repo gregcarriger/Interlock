@@ -1,0 +1,79 @@
+# Nothing in this namespace may talk to anything, except as listed below.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: deny-all}
+spec: {podSelector: {}, policyTypes: [Ingress, Egress]}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: names}  # everyone may look up names in the cluster's DNS
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: kube-system}}, podSelector: {matchLabels: {k8s-app: kube-dns}}}]
+      ports: [{port: 53, protocol: UDP}, {port: 53, protocol: TCP}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: guard}
+spec:
+  podSelector: {matchLabels: {app: guard}}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from: [{podSelector: {matchLabels: {{ toJson .Values.network.agents }}}}]
+      ports: [{port: 8000}]
+  egress:
+    - to: [{podSelector: {matchLabels: {app: approvals}}}]
+      ports: [{port: 8000}]
+    - to: [{podSelector: {matchLabels: {{ toJson .Values.network.server.matchLabels }}}}]
+      ports: [{port: {{ .Values.network.server.port }}}]
+    {{- if .Values.otlpEndpoint }}
+    - to: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: {{ .Values.network.telemetry.namespace }}}}}]
+      ports: [{port: {{ .Values.network.telemetry.port }}}]
+    {{- end }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: approvals}
+spec:
+  podSelector: {matchLabels: {app: approvals}}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from: [{podSelector: {matchLabels: {app: guard}}}, {podSelector: {matchLabels: {{ toJson .Values.network.people }}}}]
+      ports: [{port: 8000}]
+  {{- if .Values.otlpEndpoint }}
+  egress:
+    - to: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: {{ .Values.network.telemetry.namespace }}}}}]
+      ports: [{port: {{ .Values.network.telemetry.port }}}]
+  {{- end }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: server}  # the server behind the guard: only the guard may reach it
+spec:
+  podSelector: {matchLabels: {{ toJson .Values.network.server.matchLabels }}}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from: [{podSelector: {matchLabels: {app: guard}}}]
+      ports: [{port: {{ .Values.network.server.port }}}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: agents}
+spec:
+  podSelector: {matchLabels: {{ toJson .Values.network.agents }}}
+  policyTypes: [Egress]
+  egress:
+    - to: [{podSelector: {matchLabels: {app: guard}}}]
+      ports: [{port: 8000}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: people}
+spec:
+  podSelector: {matchLabels: {{ toJson .Values.network.people }}}
+  policyTypes: [Egress]
+  egress:
+    - to: [{podSelector: {matchLabels: {app: approvals}}}]
+      ports: [{port: 8000}]

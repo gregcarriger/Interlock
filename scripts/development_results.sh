@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Recreate every number quoted in README.md. Takes well under a minute.
+# Recreate every number quoted in docs/DEVELOPMENT_TESTS.md. Takes well under a minute.
 # Usage: scripts/development_results.sh   (after: pip install -e ".[langgraph]")
 set -euo pipefail
 cd "$(dirname "$0")/.."

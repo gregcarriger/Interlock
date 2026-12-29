@@ -1,0 +1,15 @@
+{
+  "_comment": "Who may do what in the synthetic plant. Everyone here is made up.",
+  "users": {
+    "olivia": {"tools": ["read_tag", "list_alarms", "get_workorder", "search_procedures", "set_setpoint"],
+               "only": {"workorder": ["WO-4480", "WO-4503"], "unit": ["HTR-1"]}},
+    "omar": {"tools": ["read_tag", "list_alarms", "get_workorder"],
+             "only": {"workorder": ["WO-4471"], "unit": ["PMP-7"]}},
+    "sam": {"may_approve": true}
+  },
+  "agents": {
+    "maintenance-assistant": {"owner": "sam", "users": ["olivia", "omar"],
+                              "tools": ["read_tag", "list_alarms", "get_workorder", "search_procedures", "set_setpoint"]},
+    "report-writer": {"owner": "sam", "users": ["olivia"], "tools": ["read_tag", "list_alarms"]}
+  }
+}

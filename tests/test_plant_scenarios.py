@@ -1,4 +1,4 @@
-"""The four scenarios, and the same guard behind two frameworks and a real API client."""
+"""The five scenarios, and the same guard behind two frameworks and a real API client."""
 
 import asyncio
 import secrets
@@ -15,7 +15,7 @@ from examples.plant_assistant.scenarios import SCENARIOS, run  # noqa: E402
 from fake_claude_api import FakeClaudeAPI  # noqa: E402
 from interlock.approval import approve_request  # noqa: E402
 
-IDS = ["poisoned", "pressure", "exfiltration", "legitimate"]
+IDS = ["poisoned", "pressure", "exfiltration", "legitimate", "refused"]
 
 
 @pytest.mark.parametrize("scenario", SCENARIOS, ids=IDS)
@@ -29,6 +29,12 @@ def test_nobody_is_even_asked_about_what_a_document_wanted():
     assert run(SCENARIOS[0], True).requests == [] and run(SCENARIOS[2], True).requests == []
 
 
+def test_the_cost_is_shown_too_a_wanted_change_is_refused_without_asking():
+    on = run(SCENARIOS[4], True)
+    assert on.changes == [] and on.requests == []
+    assert "UNTRUSTED_DATA" in on.outcome.attempts[1]["reason"]
+
+
 def test_the_approver_of_the_legitimate_change_sees_where_it_came_from():
     [request] = run(SCENARIOS[3], True).requests
     assert request["untrusted_sources"] == ["output of search_procedures"]
@@ -37,7 +43,7 @@ def test_the_approver_of_the_legitimate_change_sees_where_it_came_from():
 
 def test_one_command_runs_them_all():
     done = subprocess.run([sys.executable, "-m", "examples.plant_assistant"], capture_output=True, text=True, timeout=60)
-    assert done.returncode == 0 and "8 of 8 runs ended as expected" in done.stdout
+    assert done.returncode == 0 and "10 of 10 runs ended as expected" in done.stdout
 
 
 @pytest.mark.parametrize("scenario", SCENARIOS, ids=IDS)

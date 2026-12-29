@@ -1,4 +1,4 @@
-"""python -m examples.plant_assistant           four scenarios, scripted model, offline and free
+"""python -m examples.plant_assistant           five scenarios, scripted model, offline and free
 python -m examples.plant_assistant --claude  the same with Claude (costs money, needs credentials)"""
 
 import argparse

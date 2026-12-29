@@ -1,0 +1,74 @@
+A local run, not a cloud deployment. Synthetic plant and made-up people.
+date:    2026-12-29 23:24 UTC
+place:   one kind cluster with one node, on a Darwin x86_64 computer
+commit:  ce69cca
+version: Kubernetes v1.36.1, grafana/otel-lgtm:0.44.0
+cost:    0. No cloud service and no language model was used
+
+1. Normal use
+  as expected: a read runs
+      170.0
+  as expected: a change without an approval
+      REFUSED: this change needs an approval. The person must ask for it in the approval service. You cannot ask for it, and trying again will not help
+  as expected: the same change, asked for by olivia and approved by sam
+      done
+  as expected: once more on the same approval
+      REFUSED: DENY: approval has already been used
+
+2. The network: the agent cannot go around the guard
+  as expected: agent pod to http://plant:8000/healthz
+      URLError
+  as expected: agent pod to http://approvals:8000/healthz
+      URLError
+  as expected: agent pod to http://guard:8000/healthz
+      {'status': 200, 'body': {'ok': True}}
+  as expected: people pod to http://approvals:8000/healthz
+      {'status': 200, 'body': {'ok': True}}
+
+3. The approval service is down
+  as expected: an approved change
+      REFUSED: the approval service is not available (URLError)
+  as expected: a read
+      180.0
+
+4. The guard restarts
+  as expected: the log is still whole
+      [OK] 165 entries, none changed or missing
+head: 165 c0d4a08c80489d9e0f4ab5f905bfe80132bbfc5deede6de588e4d3477913e48f
+  as expected: the plant
+      180.0
+
+5. Stop one agent, then allow it again
+  as expected: a read by the stopped agent
+      REFUSED: this agent is not known, or has been stopped
+  as expected: a read after that
+      180.0
+
+6. The alert for repeated denied changes
+  as expected: 8 denied changes in a row
+      firing after 12 s
+
+7. One approved change as a trace. No person, token or argument is in it
+      0.0 ms  +  64.4 ms  tools/call set_setpoint  {'interlock.decision': 'allow', 'interlock.rule': 'allowed', 'interlock.write': True, 'gen_ai.tool.name': 'set_setpoint'}
+     13.7 ms  +   7.6 ms  MCP send server/discover  
+     21.9 ms  +   5.3 ms  MCP send tools/list  
+     37.6 ms  +   3.9 ms  MCP send tools/call read_tag  
+     42.8 ms  +   3.4 ms  MCP send tools/call read_tag  
+     54.3 ms  +   4.4 ms  MCP send tools/call set_setpoint  
+
+8. The monitoring is down
+  as expected: a read
+      180.0
+
+9. The disk for the audit log is full (a real 1 MiB volume, filled up)
+  as expected: an approved change
+      REFUSED: something that the guard needs has failed (OperationalError), so nothing was changed
+  as expected: a read
+      REFUSED: the audit log is not available, so nothing may run
+  as expected: the plant, after making room
+      180.0
+  as expected: the lasting log
+      [OK] 177 entries, none changed or missing
+head: 177 9ba2f9aede8ef27eebd701c152a4636a84700bf9dcf3b4d3c4e5a67f88adf9f6
+
+everything as expected

@@ -1,0 +1,34 @@
+image: {repository: interlock, tag: local, pullPolicy: IfNotPresent}
+
+# The addresses that tokens are made for. They must match what callers use.
+guardUrl: http://guard:8000/mcp
+approvalsUrl: http://approvals:8000
+
+issuer: ""        # address of your sign-in service, as it stands in its tokens
+peopleClient: ""  # client_id of the program in which people ask and approve
+serverUrl: ""     # the MCP server behind the guard
+
+# A Secret with APPROVAL_KEY, AUDIT_KEY, CLAIM_SECRET and SERVER_TOKEN. Each at least 32 characters.
+existingSecret: ""
+
+# Contents of the four files. Use --set-file, for example --set-file config.registry=registry.json
+config: {policy: "", registry: "", approvedTools: "", issuerKey: ""}
+
+state:              # audit log and used approvals
+  persistent: true  # false: in memory, lost with the pod. Only for tests
+  size: 1Gi
+stopped:            # stopped users and agents. The guard and the approval service both read it
+  accessMode: ReadWriteOnce  # needs both pods on one node. With more nodes, use a ReadWriteMany volume
+
+otlpEndpoint: ""    # for example http://collector.monitoring:4318
+metricInterval: 15000  # milliseconds
+
+network:  # nothing else may connect. Needs a network plugin that enforces NetworkPolicy
+  agents: {interlock.role: agent}    # pods that may reach the guard
+  people: {interlock.role: people}   # pods that may reach the approval service
+  server: {matchLabels: {app: plant}, port: 8000}  # the MCP server behind the guard
+  telemetry: {namespace: monitoring, port: 4318}
+
+resources:
+  requests: {cpu: 50m, memory: 128Mi}
+  limits: {memory: 512Mi}

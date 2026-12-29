@@ -1,0 +1,33 @@
+apiVersion: v1
+kind: Namespace
+metadata: {name: monitoring}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: lgtm}
+spec:
+  selector: {matchLabels: {app: lgtm}}
+  strategy: {type: Recreate}
+  template:
+    metadata: {labels: {app: lgtm}}
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: lgtm
+          image: grafana/otel-lgtm:0.44.0
+          imagePullPolicy: IfNotPresent
+          env: [{name: GF_PLUGINS_PREINSTALL_DISABLED, value: "true"}]
+          ports: [{containerPort: 3000}, {containerPort: 4318}]
+          readinessProbe: {exec: {command: [cat, /tmp/ready]}, periodSeconds: 5}
+          volumeMounts:
+            - {name: files, mountPath: /interlock/dashboard.json, subPath: dashboard.json}
+            - {name: files, mountPath: /otel-lgtm/grafana/conf/provisioning/dashboards/interlock.yaml, subPath: provider.yaml}
+            - {name: files, mountPath: /otel-lgtm/grafana/conf/provisioning/alerting/interlock.yaml, subPath: alert.yaml}
+      volumes: [{name: files, configMap: {name: interlock-grafana}}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: lgtm}
+spec:
+  selector: {app: lgtm}
+  ports: [{name: grafana, port: 3000}, {name: otlp, port: 4318}]
