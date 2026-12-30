@@ -6,8 +6,7 @@ does not exist.
 The framework columns are a **mapping, not a claim of compliance**. Nobody has assessed Interlock against these frameworks.
 Checked on 2026-12-29 against:
 
-- **OWASP LLM**: [Top 10 for LLM Applications 2026](https://genai.owasp.org/top-10-for-llm-applications-2026/). The labels in Interlock's own output still use the 2025
-  numbers, and say so. "Excessive Agency" was LLM06 in 2025 and is LLM03 in 2026.
+- **OWASP LLM**: [Top 10 for LLM Applications 2026](https://genai.owasp.org/top-10-for-llm-applications-2026/). "Excessive Agency" was LLM06 in 2025 and is LLM03 in 2026.
 - **OWASP ASI**: [Top 10 for Agentic Applications 2026](https://genai.owasp.org/agentic-applications-2026/).
 - **ATLAS**: [MITRE ATLAS data 2026.12](https://atlas.mitre.org/). T is a technique, M is a mitigation.
 - **NIST**: [AI RMF 1.0](https://airc.nist.gov/airmf-resources/airmf/5-sec-core/). NIST published a draft successor in December 2026. It is not final, so it is not used here.

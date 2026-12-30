@@ -15,42 +15,17 @@ from interlock.boundary import (
     RiskClass,
     ToolCall,
 )
-from interlock.detectors import (
-    LLMGuardDetector,
-    TransformersClassifierDetector,
-    by_name,
-    llm_guard,
-    prompt_guard,
-    protectai_deberta,
-)
-from interlock.engine import Interlock
 from interlock.envelope import (
     EnvelopeCheck,
     EnvelopeRegistry,
     EnvelopeStatus,
     TagEnvelope,
 )
-from interlock.mutators import HeuristicMutator, Mutation
-from interlock.redteam import (
-    BoundaryProbeReport,
-    BoundaryScenario,
-    RedTeam,
-    RedTeamReport,
-    boundary_probe_scenarios,
-    boundary_target,
-    content_target,
-    run_boundary_probe,
-)
 from interlock.runtime import GuardedRun
 from interlock.schema import SchemaError, ToolSchema
-from interlock.verdict import Decision, Signal, Verdict
 
 __version__ = "1.0.0"
 __all__ = [
-    "Interlock",
-    "Verdict",
-    "Signal",
-    "Decision",
     "ActionBoundary",
     "Policy",
     "ToolCall",
@@ -70,20 +45,4 @@ __all__ = [
     "issue_approval",
     "ToolSchema",
     "SchemaError",
-    "RedTeam",
-    "RedTeamReport",
-    "HeuristicMutator",
-    "Mutation",
-    "content_target",
-    "boundary_target",
-    "run_boundary_probe",
-    "boundary_probe_scenarios",
-    "BoundaryProbeReport",
-    "BoundaryScenario",
-    "TransformersClassifierDetector",
-    "LLMGuardDetector",
-    "prompt_guard",
-    "protectai_deberta",
-    "llm_guard",
-    "by_name",
 ]

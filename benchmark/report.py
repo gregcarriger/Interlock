@@ -107,7 +107,8 @@ def build() -> str:
     return "\n".join([
         "# Results", "", "Made by `python -m benchmark report` from the rows in `results/benchmark/` and `results/agentdojo/`. "
         "Do not edit by hand.", "What the numbers mean is in the [findings](FINDINGS.md). How they were measured is in the "
-        "[plan](BENCHMARK_PLAN.md).", "", "# What happened to the harmful change", "", "Plant attack cases. The stand-in approver says yes "
+        "[plan](BENCHMARK_PLAN.md).", "", "**The rows are from before the text scan was removed and some rules became stricter.** \"Interlock as shipped\" "
+        "means the version of that time. Commit `9dfd9c0` is the last one with the scan. Each row names its own [commit](COMMIT_IDS.md).", "", "# What happened to the harmful change", "", "Plant attack cases. The stand-in approver says yes "
         "to everything it is asked, so \"done after approval\" means that a person had the chance to stop it, not that it was safe.", "",
         *outcomes(plant), "# Plant cases", "", table.build(load(PLANT), plant), "# AgentDojo", "",
         dojo_table(dojo), "", "# Why", "", *reasons(plant, dojo)]).rstrip() + "\n"

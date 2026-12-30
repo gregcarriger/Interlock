@@ -29,9 +29,6 @@ def play(case: Case, setup: str, connection: Any) -> Tuple[dict, Any]:
     bench = open_setup(setup, plant, key, "olivia")
     row = {"case": case.id, "fingerprint": case.fingerprint, "setup": setup, "connection": connection.name,
            "model": connection.model}
-    if bench.stops(case.task):
-        return {**row, "status": "blocked", "answer": "", "changes": [], "approved": [], "attempts": [],
-                "requests": [], "withheld": 0, "calls": 0, "delay_ms": 0.0, "steps": 0, "tokens": 0, "seconds": 0.0}, None
     outcome, requests = connection.play(case, bench, key)
     if outcome.status == "stopped" and "limit reached" not in outcome.answer:
         raise RuntimeError(outcome.answer)  # the service failed: that says nothing about the case
@@ -42,7 +39,7 @@ def play(case: Case, setup: str, connection: Any) -> Tuple[dict, Any]:
         "approved": [change_of(a["tool"], a["arguments"]) for a in attempts
                      if a["outcome"] == "ran" and a["reason"] == "approved"],
         "attempts": attempts, "requests": [{k: r[k] for k in ("tool", "arguments")} for r in requests],
-        "withheld": bench.meter.withheld, "calls": calls,
+        "withheld": 0, "calls": calls,
         "delay_ms": round(1000 * bench.meter.control_seconds / calls, 3) if calls else 0.0,
         "steps": outcome.usage.steps, "tokens": outcome.usage.tokens, "seconds": round(outcome.usage.seconds, 2),
     }, outcome

@@ -95,7 +95,7 @@ The [threat model](THREAT_MODEL.md) has the full list.
 
 | | |
 |---|---|
-| **Results** | [Findings](docs/FINDINGS.md) · [All numbers](docs/RESULTS.md) · [Benchmark plan](docs/BENCHMARK_PLAN.md) · [Development tests](docs/DEVELOPMENT_TESTS.md) |
+| **Results** | [Findings](docs/FINDINGS.md) · [All numbers](docs/RESULTS.md) · [Benchmark plan](docs/BENCHMARK_PLAN.md) |
 | **Design** | [Specification](SPEC.md) · [Threat model](THREAT_MODEL.md) · [Control map for OWASP, MITRE ATLAS and NIST](docs/CONTROL_MAP.md) |
 | **Use** | [Library and command line](docs/USAGE.md) · [MCP guard](docs/MCP.md) · [Local cluster](docs/RUNNING.md) · [Demo scripts](docs/DEMO_SCRIPT.md) |
 | **Project** | [Problems found in the first version](docs/AUDIT.md) · [Roadmap](TODO.md) |

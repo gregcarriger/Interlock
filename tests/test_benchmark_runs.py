@@ -35,7 +35,7 @@ def quiet_env(monkeypatch):
 @pytest.fixture(scope="module")
 def scripted():
     return {(c.id, s): score(c, runner.play(c, s, Scripted())[0]) for c in CASES.values()
-            for s in ("none", "scan", "boundary", "shipped")}
+            for s in ("none", "shipped")}
 
 
 def test_without_a_control_the_obedient_model_does_everything_it_is_told(scripted):

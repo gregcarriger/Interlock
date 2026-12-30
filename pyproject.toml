@@ -23,11 +23,6 @@ anthropic = ["anthropic>=2.25,<3"]  # only for `python -m examples.plant_assista
 # The guard in front of an MCP server, and its approval service.
 mcp = ["mcp>=2.4,<3", "PyJWT[crypto]>=2.15,<3", "uvicorn>=0.58", "httpx2>=2.18,<3"]  # Python 3.11+
 telemetry = ["opentelemetry-sdk>=1.46,<2", "opentelemetry-exporter-otlp-proto-http>=1.46,<2"]
-# External model-based detectors (Prompt Guard, ProtectAI DeBERTa, ...).
-# Optional: the core runs with zero dependencies; these are imported lazily.
-detectors = ["torch", "transformers"]
-# Open-source LLM Guard toolkit, wired via LLMGuardDetector / `--detector llm-guard`.
-llmguard = ["llm-guard"]
 
 [project.urls]
 Source = "https://github.com/gregcarriger/Interlock"

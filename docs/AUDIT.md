@@ -3,6 +3,9 @@
 The first version of Interlock allowed actions it should have stopped. This is the list, with what changed.
 Tests are in `tests/test_audit_regressions.py` unless noted. They were committed before the fixes and failed then.
 
+**Later the same month the text scan was removed**, so rows h, j, k, p, t, u and x are history and their tests are gone. The
+[findings](FINDINGS.md) say why.
+
 **Root cause.** When the old code could not read an argument, it skipped the limit check. A valid approval then
 allowed the call before later checks ran. Now anything unreadable is denied, and approvals come after every denial.
 
@@ -17,7 +20,7 @@ allowed the call before later checks ran. Now anything unreadable is denied, and
 | g | The caller could state its own provenance | Fixed for agents using `GuardedRun` (`test_runtime.py`). The host is trusted |
 | h | `interlock scan` crashed after a normal install | Fixed: CI runs the installed package |
 | i | Links to missing documents | Fixed |
-| j | The red-team score overlapped the detector's reference set | **Known limit.** Relabeled as a [development test](DEVELOPMENT_TESTS.md). A test with held-out cases came later: the [findings](FINDINGS.md) |
+| j | The red-team score overlapped the detector's reference set | A test with held-out cases came later: the [findings](FINDINGS.md) |
 | k | The text scan misses rewording and other languages, and blocks some normal questions | **Known limit** |
 | l | A read followed by an outbound tool was not covered | Fixed for writes and outbound tools (`test_runtime.py`). Reads stay allowed |
 | m | The safety-critical rule was skipped when a call had no value | Fixed |

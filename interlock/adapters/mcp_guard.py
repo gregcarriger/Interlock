@@ -37,7 +37,6 @@ from interlock import strictjson
 from interlock.approval import ApprovalVerifier
 from interlock.audit import AuditError, AuditLog, redact
 from interlock.boundary import ActionBoundary, BoundaryDenied, Policy, RiskClass
-from interlock.engine import Interlock
 from interlock.envelope import EnvelopeRegistry
 from interlock.registry import Refusal, Registry
 from interlock.runtime import GuardedRun
@@ -47,8 +46,8 @@ ASK_A_PERSON = ("this change needs an approval. The person must ask for it in th
                 "You cannot ask for it, and trying again will not help")
 NOT_RECORDED = Refusal("audit", "the audit log is not available, so nothing may run")
 _RULES = {"schema": "arguments", "envelope": "limits", "authorization": "approval", "provenance": "approval"}
-REASONS = ("agent", "approval", "approval_service", "arguments", "audit", "kill_switch", "limits", "permission", "registry",
-           "server", "text", "tool_changed", "tool_unknown", "user")
+REASONS = ("agent", "approval", "approval_service", "arguments", "audit", "kill_switch", "limits", "permission", "policy",
+           "registry", "server", "tool_changed", "tool_unknown", "user")
 
 _log = logging.getLogger("interlock.guard")
 
@@ -138,7 +137,7 @@ class McpGuard:
         longest: seconds that the server may take for one answer, however slowly it sends it."""
         self._upstream, self._policy, self._registry, self._approved = upstream, policy, registry, approved
         self._audit, self._verifier, self._find, self._value_tool = audit, verifier, find_approvals, value_tool
-        self._limits, self._engine = limits or EnvelopeRegistry.default(), Interlock()
+        self._limits = limits or EnvelopeRegistry.default()
         self._longest = longest
         # One change at a time, from the check to the end of the change. Otherwise two approved changes could each be
         # checked against the old value and together pass the step limit.
@@ -241,7 +240,7 @@ class McpGuard:
                 raise ValueError("no value")
             return float(strictjson.loads(result.content[0].text))
 
-        boundary = ActionBoundary(self._policy, self._engine, self._limits, self._verifier, present_value)
+        boundary = ActionBoundary(self._policy, self._limits, self._verifier, present_value)
         run = GuardedRun(boundary, {call.tool: tool}, person=call.person)
         run.add_untrusted_text("whatever the agent has read before this call", "")
         try:
@@ -270,7 +269,7 @@ class McpGuard:
             return NOT_RECORDED
         except BoundaryDenied as denied:
             result = denied.result
-            return Refusal(_RULES.get(result.meaningful_signal or "", "text"), result.reasons[-1])
+            return Refusal(_RULES.get(result.meaningful_signal or "", "policy"), result.reasons[-1])
         if approval:
             try:
                 self._record(call, "FAILED" if call.result.is_error else "DONE", "approval", "", checked.approval_id)

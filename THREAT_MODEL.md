@@ -16,7 +16,7 @@ Interlock has not been deployed or independently reviewed.
 |---|---|
 | Model output (tool name and arguments) | No |
 | Tool output, documents, messages, error text | No. Marks the run as untrusted |
-| Text typed by the user | Only as far as that user's permissions. Still scanned |
+| Text typed by the user | Only as far as that user's permissions |
 | Host application: identity, clock, current-value reader, policy files | **Yes. Interlock depends on it** |
 | Approval service and its key | **Yes** |
 | Access-token issuer, and the registry of users and agents | **Yes** |
@@ -60,13 +60,12 @@ Interlock has not been deployed or independently reviewed.
    read the key. Interlock is a library, not a sandbox.
 2. **A misled approver.** If a person approves a harmful in-range change, it runs.
 3. **A compromised operator and approver working together.**
-4. **Untrusted text pasted by the user.** It enters as user text. Only the text scan sees it.
+4. **Untrusted text pasted by the user.** It enters as user text, and nothing looks for attacks in it.
 5. **Reads.** They are allowed even when injected text asks for them. A read tool that has side effects, or
    that sends its arguments elsewhere, must be classed as a write.
-6. **Harm through words.** An agent can give dangerous advice with no tool call. The text scan catches only
-   some phrasings of this.
-7. **Attacks on the text scan.** Rewording and other languages get past it. It also blocks some ordinary
-   questions. Do not rely on it alone.
+6. **Harm through words.** An agent can give dangerous advice with no tool call. Interlock does not read answers.
+7. **Telling an attack from honest text.** Interlock does not try. If an approver has been told that outside text is in the run and
+   still says yes, the change runs, even if that text is an obvious attack.
 8. **A wrong policy.** If a limit is wrong, or a tag argument is declared as plain text, the limit check cannot help.
    YAML policies also keep the last of two duplicate keys; JSON policies reject them.
 9. **Several safe steps that add up to an unsafe one.** Each step is limited, but not the rate over time. Several processes that

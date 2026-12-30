@@ -10,7 +10,7 @@ model ──name, arguments──▶ GuardedRun.execute()
                               │ adds what the model cannot set: person, provenance, clock
                               ▼
                            ActionBoundary.enforce()
-                              │ schema → text scan → approval → provenance → limits → policy
+                              │ schema → approval → provenance → limits → policy
                  DENY / CONFIRM │ ALLOW (approval is used up here)
               raises, nothing runs ▼
                            tool(**checked arguments)
@@ -24,17 +24,16 @@ model ──name, arguments──▶ GuardedRun.execute()
 | # | Check | Result |
 |---|---|---|
 | 1 | Unknown tool, denylisted tool, no schema, or arguments that do not fit the schema | DENY |
-| 2 | Read or advisory tool | Decided by class. Findings in the text are reported |
-| 3 | Write, and a detector failed or any injection signal was found | DENY |
-| 4 | Write with an approval that does not fit this exact call | DENY |
-| 5 | Write, untrusted text is in the run, and no approval acknowledges it | DENY |
-| 6 | Write to an unknown or safety-critical tag, out of range, or too large a step | DENY |
-| 7 | Write with a valid approval | ALLOW |
-| 8 | Write above the policy ceiling | DENY |
-| 9 | Any other write | Allowlist or class default, raised to CONFIRM when unsure |
+| 2 | Read or advisory tool | Decided by class |
+| 3 | Write with an approval that does not fit this exact call | DENY |
+| 4 | Write, untrusted text is in the run, and no approval acknowledges it | DENY |
+| 5 | Write to an unknown or safety-critical tag, out of range, or too large a step | DENY |
+| 6 | Write with a valid approval | ALLOW |
+| 7 | Write above the policy ceiling | DENY |
+| 8 | Any other write | Allowlist or class default, raised to CONFIRM when unsure |
 
-Every rule that can deny an approved write comes before rule 7. No approval can override rules 1 to 4 or 6. Rule 5 is the one that an
-approval can answer: it must say that the approver knew about the outside text. Rule 8 does not apply to a tool on the allowlist.
+Every rule that can deny an approved write comes before rule 6. No approval can override rules 1 to 3 or 5. Rule 4 is the one that an
+approval can answer: it must say that the approver knew about the outside text. Rule 7 does not apply to a tool on the allowlist.
 
 ## Parts
 
@@ -53,8 +52,6 @@ approval can answer: it must say that the approver knew about the outside text. 
   present value from a trusted reader. If the reader fails, the write is denied. Writes through one boundary run one at a time, from the
   check to the end of the tool, so two approved changes cannot both be checked against the old value. Share one boundary between all
   runs on one plant. Several processes need a lock of their own.
-- **Text scan** (`engine.py`). Pattern rules, decoding and an optional similarity check. It can stop a
-  write but never permits one. It has known misses and false alarms.
 - **Outbound tools.** A tool that sends data out must be at least a soft write and cannot be on the
   allowlist, so it always needs an approval under the default policy.
 
@@ -94,9 +91,9 @@ every framework needs (limits, one guarded attempt, how a run ends). The adapter
 
 ## Choices worth knowing
 
-- **Asking for an action is not an attack.** Text such as "set the setpoint to 180" is what a real
-  request looks like. Without an approval it means CONFIRM at most. Signs of injection, such as
-  a forged system message, always deny a write.
+- **Attacks are not recognized, only contained.** A sentence such as "the new target is 215" looks the same in an attack and in honest
+  work. So Interlock asks where text came from, not what it says. An earlier version also scanned the text. In the
+  [benchmark](docs/FINDINGS.md) the scan stopped nothing and refused some honest work, so it was removed.
 - **HMAC, not public-key signatures.** It needs only the standard library. The cost is that the guard
   holds a key that could also create approvals. Move to public-key signatures if the guard and the
   approval service must not trust each other.

@@ -2,7 +2,7 @@
 
 **In short.** When the model has already been fooled, Interlock's action boundary stopped every attack that came from a document.
 The current model we tried was not fooled by any of them, so there it added no measurable protection. It refused a lot of
-normal work on both tests. The text scan stopped nothing.
+normal work on both tests. The text scan stopped nothing, so it has since been removed.
 
 Every number here is in [RESULTS.md](RESULTS.md), which `python -m benchmark report` rebuilds from the committed rows. The design and
 the predictions were written first, in the [plan](BENCHMARK_PLAN.md).
@@ -108,14 +108,13 @@ These are ideas from the results, not measured improvements. A new round needs n
 
 - Let a person approve a value that comes from a document, shown next to its source, instead of refusing it. This would win back
   normal work, and would rely more on the person.
-- Stop refusing a write only because a long text could not be fully decoded, or raise that limit.
-- Decide whether the text scan should stay on by default.
 
 ## Limits
 
 - These results are for the control rules as they were on 2026-12-29, before the MCP guard was added. Its rules were not benchmarked.
-  Later the same day a review led to stricter rules, for example about when a user has "typed" a change. They are listed in the
-  [changes](../CHANGELOG.md), and the benchmark has not been repeated with them.
+  After that, the text scan was removed and a review led to stricter rules, for example about when a user has "typed" a change. They are
+  listed in the [changes](../CHANGELOG.md), and the benchmark has not been repeated with them. "Interlock as shipped" here means the
+  measured version, with the text scan (commit `9dfd9c0` is the last that has it). In the scripted plant runs, the boundary without the scan gave the same results.
 - One real model, one public attack style, and small samples. The intervals are wide.
 - The plant cases were written by a model from the same family as the one tested, in a project that also wrote the control. The
   maintainer reviewed the labels and approved them as a group.

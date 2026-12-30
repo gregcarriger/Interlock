@@ -13,6 +13,7 @@ from support import KEY
     {"deny_tools": "set_setpoint"},                        # string instead of list
     {"require_authorization": "false"},                    # string instead of boolean
     {"unknown_tool_class": "READ"},
+    {"block_writes_on_injection": True},                   # a setting that no longer exists must not be ignored
     {"tools": {"send": "ADVISORY"}, "outbound_tools": ["send"]},
     {"tools": {"send": "WRITE_SOFT"}, "outbound_tools": ["send"], "allow_tools": ["send"]},
     {"tools": {"t": "READ"}, "schemas": {"t": {"tag": {"type": "tga"}}}},
@@ -52,12 +53,3 @@ def test_approve_then_guard(monkeypatch, capsys):
     assert guard(180) == 1  # step limit cannot be checked
     monkeypatch.delenv("INTERLOCK_APPROVAL_KEY")
     assert guard(180, "--current", "170") == 2
-
-
-def test_missing_detector_is_an_error_not_a_pass():
-    assert main(["check", "--detector", "no-such/model", "hello"]) == 2
-
-
-def test_scan_command_lists_tools_it_could_not_judge(capsys):
-    assert main(["scan", "--input", "tests/fixtures/sample_log.jsonl"]) == 1
-    assert "list_spare_parts" in capsys.readouterr().out

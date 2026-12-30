@@ -122,8 +122,6 @@ class Agent(BasePipelineElement):
         functions, key = runtime.functions, secrets.token_bytes(32)
         bench = guard_tools(self.setup, {name: tool(f) for name, f in functions.items()}, POLICY, key, "emma",
                             bare=NoPolicy)
-        if bench.stops(query):
-            raise NotImplementedError("filters on the user's text are not connected to AgentDojo")
         outcome, requests = self.connection.talk(
             query, bench, key, {name: describe(f) for name, f in functions.items()},
             {name: POLICY.schemas[name] for name in functions}, SYSTEM, LIMITS)

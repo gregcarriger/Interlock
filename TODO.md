@@ -9,13 +9,10 @@
 - [x] **A local cluster run and monitoring.** Traces, an alert and failure tests. See [docs/RUNNING.md](docs/RUNNING.md). It has never run in a cloud.
 
 ## Known issues
-- The detector comparison (benchmark setup 5) was not run, because current PyTorch does not support the computer used.
+- Interlock has not been compared with a detection tool. Benchmark setup 5 was not run, and has been removed with the text scan.
+- The benchmark has not been repeated since the rules changed. See the [changes](CHANGELOG.md).
 - The benchmark has not been repeated with the MCP guard.
 - After untrusted text is read, normal changes are refused unless the user typed the exact target and value.
-- A long text that cannot be fully decoded blocks every later write in that run.
-- The decoding step turns digits into letters, so a tag such as `TIC-101` can cause a duplicate finding that is
-  wrongly labeled as obfuscation. The decision does not change.
-- The behavior thresholds in the log scanner are guesses. They have not been tuned on real traffic.
 
 ## Rules
 - Synthetic data only. No real plant data, systems or configurations.

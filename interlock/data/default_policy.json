@@ -2,7 +2,6 @@
   "_comment": "Default OT action-boundary policy. Reads are allowed, soft writes need an approval, and operational writes are denied without one. Every tool needs a schema. Tools on the denylist cannot be approved.",
   "ceiling": "WRITE_SOFT",
   "unknown_tool_class": "WRITE_OPERATIONAL",
-  "block_writes_on_injection": true,
   "class_defaults": {
     "READ": "ALLOW",
     "ADVISORY": "ALLOW",

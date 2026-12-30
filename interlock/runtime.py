@@ -102,8 +102,7 @@ class GuardedRun:
         entry[1] = str(text)
 
     def _call(self, name: str, arguments: dict, approval: Optional[str]) -> ToolCall:
-        return ToolCall(name, arguments, context="\n".join(text for _, text in self._entries),
-                        provenance=self.provenance, authorization=approval, person=self._person)
+        return ToolCall(name, arguments, provenance=self.provenance, authorization=approval, person=self._person)
 
     def check(self, name: str, arguments: dict, approval: Optional[str] = None) -> BoundaryResult:
         """What would happen? Runs nothing and does not use up the approval."""
