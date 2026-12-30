@@ -74,6 +74,7 @@ flowchart TD
 Plain code decides, never the language model.
 
 - **Origin.** After the agent reads outside text, a person is asked only about a change that the user typed. Any other is refused.
+  You can [let a person decide about a value from a document](docs/USAGE.md#a-value-that-is-only-in-a-document), shown with its source.
 - **Approval.** Signed, used once, and only for that action, person and value, or a range that the approver chose.
 - **Limits.** Range, step size and safety-critical tags. No approval overrides them.
 - **When in doubt, no.** Unknown tools, odd arguments and failed checks are refused.

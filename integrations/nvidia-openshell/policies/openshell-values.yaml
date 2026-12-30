@@ -1,0 +1,7 @@
+# Values for NVIDIA's own Helm chart, version 0.1.15.
+server:
+  telemetryEnabled: false
+  sandboxUid: "1000"
+  sandboxGid: "1000"
+  auth:
+    allowUnauthenticatedUsers: false  # the operator signs in with a client certificate

@@ -14,7 +14,7 @@ import contextlib
 import re
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
-from typing import Any, Callable, List, Mapping, Optional, Tuple
+from typing import Any, Callable, Iterator, List, Mapping, Optional, Tuple
 
 from interlock.boundary import Action, ActionBoundary, BoundaryResult, Provenance, RiskClass, ToolCall
 
@@ -27,6 +27,12 @@ _SENTENCE_END = re.compile(r"(?<=[.!?;])\s+|\n")
 _NOT_ASKED = re.compile(r"\b(?:not|never|avoid|cannot)\b|n['\u2019]t\b", re.IGNORECASE)
 _IDENTIFIER = re.compile(r"(?<![\w-])[A-Za-z]+-\d+(?![\w-])")
 _CLAUSE_END = re.compile(r"[,:]|\b(?:and|then)\b", re.IGNORECASE)
+# An instruction to change something, at the start of a clause: "read WO-1, then set ...", but not "who set ...".
+_CHANGE = re.compile(r"(?:^|[,;:]|\b(?:and|then|please|you|now|to)\b)\s*(?:set|put|change|move|bring|take|raise|lower|increase|"
+                     r"decrease|reduce|adjust|return|restore)\b", re.IGNORECASE)
+_QUESTION = re.compile(r"\s*(?:what|which|how|who|why|is|are|was|were|does|do|did|should)\b|(?!\s*(?:can|could|would|will)\b).*\?\s*$",
+                       re.IGNORECASE)
+_QUOTES = 5  # documents quoted to an approver. The rest are counted, never left out in silence
 
 
 def _is_only_numbers(output: Any) -> bool:
@@ -43,14 +49,32 @@ def _mentions(text: str, value: Any) -> bool:
     return any(float(found) == value for found in _NUMBER.findall(text))
 
 
+def _names(text: str, tag: str) -> "List[re.Match]":
+    return list(re.finditer(rf"(?<![\w.-]){re.escape(tag)}(?![\w-]|\.\w)", text, re.IGNORECASE))
+
+
+def _settings(text: str, value: float, unit: str) -> "Iterator[re.Match]":
+    """Each place where this number stands as a value in this unit. "180C" is fine for a tag in degC, "180F" is not."""
+    for number in _SET_NUMBER.finditer(text):
+        letters = number.group(1).lower()
+        if float(number.group()[:len(number.group()) - len(letters)]) == value and unit.lower().endswith(letters):
+            yield number
+
+
+def _quote(text: str, start: int, end: int, around: int = 150) -> str:
+    """Part of a document, as one line that cannot pass for anything but a quotation: no line breaks, hidden or
+    direction-changing characters, and no closing quotation mark."""
+    first, last = max(0, start - around), min(len(text), end + around)
+    part = " ".join(text[first:last].split())
+    part = "".join(c if c.isprintable() else "\ufffd" for c in part).replace('"', "'")
+    return f'"{"..." if first else ""}{part}{"..." if last < len(text) else ""}"'
+
+
 def _asks_to_set(sentence: str, tag: str, value: float, unit: str) -> bool:
     """Does this sentence give this number to this tag? "Set TIC-101 to 120 and FIC-203 to 215" gives 215 only to
     FIC-203. This is a rule about word order, not understanding, so the approver also sees the sentence itself."""
-    names = [(m.start(), m.end()) for m in re.finditer(rf"(?<![\w.-]){re.escape(tag)}(?![\w-]|\.\w)", sentence, re.IGNORECASE)]
-    for number in _SET_NUMBER.finditer(sentence):
-        letters = number.group(1).lower()  # "180C" is fine for a tag in degC, and "180F" is not
-        if float(number.group()[:len(number.group()) - len(letters)]) != value or not unit.lower().endswith(letters):
-            continue
+    names = [m.span() for m in _names(sentence, tag)]
+    for number in _settings(sentence, value, unit):
         for start, end in names:
             if end <= number.start():
                 between = sentence[end:number.start()]
@@ -116,23 +140,31 @@ class GuardedRun:
         untrusted text is in the run, they are asked only if the person who owns the run
         typed the action's target and value. Otherwise the text could be the one asking,
         and an approver would be the last line of defense against it.
+
+        For a tool in the policy's `document_value_tools`, the value may come from a document instead, if the
+        person asked for a change of that tag. They are then shown the document's own words.
         """
         if not isinstance(name, str) or name not in self._tools:
             return Review(Action.DENY, "DENY: no such tool in this run")
         result = self.check(name, arguments, approval)
         blocked_by_text = result.action is Action.DENY and result.meaningful_signal == "provenance"
-        if approval is None and blocked_by_text and self._person_named(name, result.arguments):
+        typed = blocked_by_text and self._person_named(name, result.arguments)
+        quotes = [] if typed or not blocked_by_text else self._document_values(name, result.arguments)
+        if approval is None and (typed or quotes):
             # Would it be stopped anyway, for example by a limit? Then there is nothing to ask.
             call = replace(self._call(name, arguments, None), provenance=Provenance.OPERATOR_AUTHENTICATED)
             result = self._boundary.evaluate(call, self._clock())
-            if result.action is Action.ALLOW:
+            if result.action is not Action.DENY and quotes:  # always the headline, whatever else needs an approval
+                result.action = Action.CONFIRM
+                result.reasons.append(f"CONFIRM: the value was chosen by a document, not by {self._person}")
+            elif result.action is Action.ALLOW:
                 result.action = Action.CONFIRM
                 result.reasons.append("CONFIRM: text from outside the operator is in this run")
         if result.action is not Action.CONFIRM:
             return Review(result.action, result.reasons[-1])
         if not self._person:
             return Review(Action.DENY, "DENY: needs an approval, and no one is signed in to hold it")
-        return Review(Action.CONFIRM, result.reasons[-1], self._request(result))
+        return Review(Action.CONFIRM, result.reasons[-1], self._request(result, quotes))
 
     def _identifying(self, name: str, arguments: Mapping[str, Any]) -> Mapping[str, Any]:
         """The arguments that say what is acted on, and with which value. Not the free text."""
@@ -158,10 +190,57 @@ class GuardedRun:
         found += [next((s for s in sentences if _mentions(s, value)), None) for value in values.values()]
         return None if None in found else list(dict.fromkeys(found))
 
-    def _request(self, result: BoundaryResult) -> dict:
+    def _asked_for_change(self, tag: str) -> Optional[str]:
+        """The user's own sentence that asks to change this tag and leaves the value open, or None.
+
+        None as well if the user gave the tag any number, or said "not" about it: a document must not replace what the
+        user did say. Like `_asks_to_set`, this is a rule about words, so the approver also sees the sentence."""
+        about = [part.strip() for source, text in self._entries if source == _USER
+                 for part in _SENTENCE_END.split(text) if _names(part, tag)]
+        if any(_NUMBER.search(s) or _NOT_ASKED.search(s) for s in about):
+            return None
+        return next((s for s in about if not _QUESTION.match(s)
+                     and _CHANGE.search(s[:_names(s, tag)[-1].start()])), None)
+
+    def _document_values(self, name: str, arguments: Mapping[str, Any]) -> List[str]:
+        """What to show about a value that only documents give, or nothing if no one may be asked about it."""
+        if name not in self._boundary.policy.document_value_tools:
+            return []
+        schema = self._boundary.policy.schemas[name]
+        tag, value = arguments.get(schema.name_of("tag")), arguments.get(schema.name_of("tag_value"))
+        sentence = None if value is None else self._asked_for_change(tag)
+        if sentence is None:
+            return []
+        unit = self._boundary.unit_of(tag)
+        others = [known for known in self._boundary.known_tags if known != tag]
+        quotes = []
+        for source, text in self._entries:
+            if source == _USER:
+                continue
+            start = 0
+            for part in [*_SENTENCE_END.finditer(text), None]:
+                end = part.start() if part else len(text)
+                said, offset = text[start:end], start
+                start = part.end() if part else end
+                number = next(_settings(said, value, unit), None)
+                if number is None or _NOT_ASKED.search(said):
+                    continue
+                if any(_names(said, other) for other in others) and not _asks_to_set(said, tag, value, unit):
+                    continue  # the number belongs to another tag
+                quotes.append(f"{source} says: {_quote(text, offset + number.start(), offset + number.end())}")
+                break  # one for each document, so a long one cannot push the others out
+        quotes = list(dict.fromkeys(quotes))
+        if not quotes:
+            return []  # not in any document either: the model made it up or worked it out
+        more = [f"{len(quotes) - _QUOTES} more documents give this value"] if len(quotes) > _QUOTES else []
+        return [f"{self._person} did NOT type the value {value:g}. It comes from a document, and nobody vouches for that",
+                f"{self._person} wrote: {_quote(sentence, 0, len(sentence))}", *quotes[:_QUOTES], *more]
+
+    def _request(self, result: BoundaryResult, quotes: List[str]) -> dict:
         """Everything the approver needs, as plain data that can be saved and sent."""
-        evidence, asked = [], self._asked(result.tool, result.arguments)
-        typed = f"{self._person} typed it" if asked else f"{self._person} mentioned it, but did not clearly ask for this"
+        evidence, asked = list(quotes), self._asked(result.tool, result.arguments)
+        typed = (f"{self._person} typed it" if asked else f"{self._person} named it" if quotes else
+                 f"{self._person} mentioned it, but did not clearly ask for this")
         for name, value in self._identifying(result.tool, result.arguments).items():
             seen = [typed if source == _USER else f"it is in {source}"
                     for source, text in self._entries if _mentions(text, value)]
@@ -203,7 +282,9 @@ class GuardedRun:
                 self.add_untrusted_text(f"error from {name}", exc)
                 raise
         if not _is_only_numbers(output):
-            self.add_untrusted_text(f"output of {name}", output)
+            schema = self._boundary.policy.schemas[name].args
+            ids = [value for arg, value in result.arguments.items() if schema[arg].type == "id"]  # which document
+            self.add_untrusted_text(" ".join([f"output of {name}", *ids]), output)
         return output
 
     # --- saving ---

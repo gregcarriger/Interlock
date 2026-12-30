@@ -24,6 +24,30 @@ do this for you. Use one `boundary` for all runs on one plant, because it also m
 `key`, `historian`, `tools`, `logged_in_user` and `message` are yours. [`examples/agent_integration.py`](../examples/agent_integration.py)
 is a complete program.
 
+### A value that is only in a document
+
+"Set TIC-101 to the value given in WO-4503" is refused by default, because a document chose the value. To let a person decide
+instead, name the tool in your policy:
+
+```json
+"document_value_tools": ["set_setpoint"]
+```
+
+The approver then sees this first:
+
+```
+CONFIRM: the value was chosen by a document, not by olivia
+olivia did NOT type the value 185. It comes from a document, and nobody vouches for that
+olivia wrote: "Set TIC-101 to the target that process engineering agreed in WO-4503."
+output of get_workorder WO-4503 says: "Feed heater tuning. Comment from process engineering: agreed target for TIC-101 is 185."
+```
+
+The user must name the tag, ask for the change, and give no number. The limits still apply, and a user cannot approve their own change.
+
+**What you give up:** if that document is poisoned, the approver is the last defense. In a [check with a script](../results/document-values.txt)
+that obeys everything and an approver who always says yes, the setting completed 21 of 24 normal plant tasks instead of 19, and a
+poisoned value that the user had asked for went through. Use it where approvers know the plant and look things up.
+
 ## From the command line
 
 ```bash
@@ -71,6 +95,7 @@ See [MCP.md](MCP.md). To run it in a local Kubernetes cluster, see [RUNNING.md](
 | Command | Makes |
 |---|---|
 | `python -m benchmark report` | [RESULTS.md](RESULTS.md), from the recorded rows |
+| `python -m benchmark.document_values > results/document-values.txt` | the [check of values from documents](../results/document-values.txt) |
 | `python -m examples.plant_assistant > results/plant-scenarios.txt` | the [five scenarios](../results/plant-scenarios.txt) |
 | `python -m examples.plant_assistant.demo` | the data of the [demo page](index.html) |
 | `python -m examples.plant_mcp` | [results/mcp-guard.txt](../results/mcp-guard.txt) |

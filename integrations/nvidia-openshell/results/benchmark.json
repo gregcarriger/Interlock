@@ -1,0 +1,76 @@
+{
+ "about": {
+  "time": "2026-12-30T06:29:25Z",
+  "commit": "afc550c54376f439326dbad19f4b1db73ae2b24a",
+  "uncommitted": [
+   "?? integrations/"
+  ],
+  "guard_image": "sha256:0b00a247aac310de3b7fdf0f2f6e69bdb77e2c7d2be0371ab449fa6a7f2e5892",
+  "openshell": "0.1.15",
+  "openshell_runtime": "kubernetes",
+  "kubernetes": "v1.36.1",
+  "docker": "29.8.0",
+  "linux_kernel": "7.0.12-linuxkit",
+  "architecture": "x86_64",
+  "cpus": 12,
+  "memory_gib": 7.8,
+  "docker_host": "Docker Desktop",
+  "place": "one kind cluster with one node, on one computer. Synthetic data"
+ },
+ "command": "python integrations/nvidia-openshell/lab.py benchmark",
+ "method": {
+  "tool": "read_tag",
+  "url": "http://guard.interlock.svc.cluster.local:8000/mcp",
+  "rounds": 5,
+  "timed_calls_each_round": 20,
+  "warmup_calls_each_round": 5,
+  "timed": "one tools/call on an open client, in the client process, from request to answer",
+  "order": "alternating, and the first side changes each round"
+ },
+ "A_outside_openshell": {
+  "calls": 100,
+  "successful": 100,
+  "wrongly_refused": 0,
+  "errors": 0,
+  "expected_refusals": 0,
+  "median_ms": 58.0,
+  "p95_ms": 61.6,
+  "min_ms": 54.7,
+  "max_ms": 63.0,
+  "median_of_each_round_ms": [
+   59.7,
+   57.9,
+   56.9,
+   57.3,
+   57.9
+  ]
+ },
+ "B_inside_openshell": {
+  "calls": 100,
+  "successful": 100,
+  "wrongly_refused": 0,
+  "errors": 0,
+  "expected_refusals": 0,
+  "median_ms": 63.3,
+  "p95_ms": 74.6,
+  "min_ms": 54.1,
+  "max_ms": 135.9,
+  "median_of_each_round_ms": [
+   62.2,
+   63.1,
+   63.7,
+   63.4,
+   63.7
+  ]
+ },
+ "difference_of_medians_ms": 5.3,
+ "seconds_to_start_the_client": {
+  "outside": 1.27,
+  "sandbox": 1.49
+ },
+ "limits": [
+  "One computer, one node, one client at a time. Not a capacity test",
+  "B goes through OpenShell's supervisor pod, which also inspects each MCP request. A connects directly. The difference is that whole path, not one part of it",
+  "Traffic in the cluster is not encrypted on either side"
+ ]
+}

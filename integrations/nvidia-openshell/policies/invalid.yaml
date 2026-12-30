@@ -1,0 +1,5 @@
+# Wrong on purpose: "read_write" may not hold the root folder, and "network_polices" is misspelled.
+version: 1
+filesystem_policy:
+  read_write: [/]
+network_polices: {}

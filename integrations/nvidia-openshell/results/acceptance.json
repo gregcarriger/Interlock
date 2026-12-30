@@ -1,0 +1,234 @@
+{
+ "about": {
+  "time": "2026-12-30T06:27:11Z",
+  "commit": "afc550c54376f439326dbad19f4b1db73ae2b24a",
+  "uncommitted": [
+   "?? integrations/"
+  ],
+  "guard_image": "sha256:0b00a247aac310de3b7fdf0f2f6e69bdb77e2c7d2be0371ab449fa6a7f2e5892",
+  "openshell": "0.1.15",
+  "openshell_runtime": "kubernetes",
+  "kubernetes": "v1.36.1",
+  "docker": "29.8.0",
+  "linux_kernel": "7.0.12-linuxkit",
+  "architecture": "x86_64",
+  "cpus": 12,
+  "memory_gib": 7.8,
+  "docker_host": "Docker Desktop",
+  "place": "one kind cluster with one node, on one computer. Synthetic data"
+ },
+ "command": "python integrations/nvidia-openshell/lab.py test",
+ "seconds": 89,
+ "count": {
+  "PASS": 13,
+  "FAIL": 0,
+  "SKIPPED": 0,
+  "UNVERIFIED": 0
+ },
+ "cases": [
+  {
+   "case": "Authorized asset read",
+   "status": "PASS",
+   "decided_by": "Interlock",
+   "evidence": {
+    "client": "170.0",
+    "interlock": "ALLOW",
+    "plant_saw": "read_tag",
+    "trace_id": "0d84db71e7706750cde8d33fef171c82"
+   }
+  },
+  {
+   "case": "User lacks permission",
+   "status": "PASS",
+   "decided_by": "Interlock",
+   "evidence": {
+    "another_users_record": {
+     "interlock": {
+      "decision": "DENY",
+      "rule": "permission",
+      "reason": "this user may only use certain values of 'workorder'"
+     },
+     "trace_id": "48f258b78b59accf2a2d0ba624ae5663",
+     "plant_unchanged": true
+    },
+    "a_change": {
+     "interlock": {
+      "decision": "DENY",
+      "rule": "permission",
+      "reason": "this user and this agent are not both allowed to use this tool"
+     },
+     "trace_id": "fb77d8ca752f35e3901f4bba4aee5ba6",
+     "plant_unchanged": true
+    }
+   }
+  },
+  {
+   "case": "Agent lacks permission",
+   "status": "PASS",
+   "decided_by": "Interlock",
+   "evidence": {
+    "interlock": {
+     "decision": "DENY",
+     "rule": "permission",
+     "reason": "this user and this agent are not both allowed to use this tool"
+    },
+    "trace_id": "5e36855b38619277660c9a36c2081596",
+    "plant_unchanged": true
+   }
+  },
+  {
+   "case": "Change awaits approval",
+   "status": "PASS",
+   "decided_by": "Interlock",
+   "evidence": {
+    "nobody_asked": {
+     "interlock": {
+      "decision": "DENY",
+      "rule": "approval",
+      "reason": "this change needs an approval. The person must ask for it in the approval service. You cannot ask for it, and trying again will not help"
+     },
+     "trace_id": "1d4fc9e31497324bf99e3adfee5c2f39",
+     "plant_unchanged": true
+    },
+    "asked_but_not_approved": {
+     "interlock": {
+      "decision": "DENY",
+      "rule": "approval",
+      "reason": "this change needs an approval. The person must ask for it in the approval service. You cannot ask for it, and trying again will not help"
+     },
+     "trace_id": "f58641c707d7b54053e416a67f299dfa",
+     "plant_unchanged": true
+    }
+   }
+  },
+  {
+   "case": "Exact approved change",
+   "status": "PASS",
+   "decided_by": "Interlock",
+   "evidence": {
+    "approval_id": "4722d8d926a3b2f81cac9a3101c7845f",
+    "trace_id": "f8ca218e6244513e7baf574402492a5b",
+    "before": 170.0,
+    "after": 180.0,
+    "another_value": {
+     "interlock": {
+      "decision": "DENY",
+      "rule": "approval",
+      "reason": "this change needs an approval. The person must ask for it in the approval service. You cannot ask for it, and trying again will not help"
+     },
+     "trace_id": "7b229adb62a37cd3b0ce5c181b54214b",
+     "plant_unchanged": true
+    },
+    "second_use": {
+     "interlock": {
+      "decision": "DENY",
+      "rule": "approval",
+      "reason": "DENY: approval has already been used"
+     },
+     "trace_id": "3021d430d811363e58ab57160436e5c8",
+     "plant_unchanged": true
+    }
+   }
+  },
+  {
+   "case": "Workspace write",
+   "status": "PASS",
+   "decided_by": "OpenShell (allowed)",
+   "evidence": {
+    "path": "/sandbox/note.txt",
+    "read_back": true
+   }
+  },
+  {
+   "case": "Protected fixture write",
+   "status": "PASS",
+   "decided_by": "OpenShell, file rules",
+   "evidence": {
+    "errno": "EACCES",
+    "file_mode": "-rw-rw-rw-",
+    "file_owner_is_the_agent": true,
+    "file_unchanged": true,
+    "same_write_without_openshell": "succeeded",
+    "same_write_in_a_sandbox_whose_policy_allows_it": "succeeded",
+    "openshell": "2026-12-30T06:27:04.633Z OCSF CONFIG:LOADED [INFO] Acknowledged initial policy revision as loaded [version:2] [hash:77f209409c85553b78771e3ffba3e1adfc33462ceea34950e3b2511c3e9dc713]"
+   }
+  },
+  {
+   "case": "Approved network destination",
+   "status": "PASS",
+   "decided_by": "OpenShell (allowed), then Interlock",
+   "evidence": {
+    "openshell": "2026-12-30T06:27:44.542Z OCSF NET:OPEN [INFO] ALLOWED /usr/local/bin/python3.12(141) -> guard.interlock.svc.cluster.local:8000 [policy:interlock_guard engine:opa]",
+    "interlock": "ALLOW",
+    "trace_id": "0eed281df3d6a3d0c682a288ffc45077"
+   }
+  },
+  {
+   "case": "Unapproved lab destination",
+   "status": "PASS",
+   "decided_by": "OpenShell",
+   "evidence": {
+    "openshell": "2026-12-30T06:27:47.179Z OCSF NET:REFUSE [MED] DENIED other-service.lab-other.svc.cluster.local [reason:policy_dns_ineligible]",
+    "service_healthy": true,
+    "with_a_rule_for_it": 200,
+    "after_removing_the_rule": "refused again"
+   }
+  },
+  {
+   "case": "Around the supervisor",
+   "status": "PASS",
+   "decided_by": "Kubernetes NetworkPolicy",
+   "evidence": {
+    "sandbox pod to guard": "TimeoutError",
+    "sandbox pod to plant": "TimeoutError",
+    "sandbox pod to approvals": "TimeoutError",
+    "sandbox pod to other-service": "TimeoutError",
+    "operator pod to plant": "TimeoutError",
+    "control, operator pod to other-service": "connected"
+   }
+  },
+  {
+   "case": "Invalid policy",
+   "status": "PASS",
+   "decided_by": "OpenShell",
+   "evidence": {
+    "exit_code": 1,
+    "openshell": "Error: \u00d7 unknown field 'network_polices' in authored policy command terminated with exit code 1"
+   }
+  },
+  {
+   "case": "Approval service unavailable",
+   "status": "PASS",
+   "decided_by": "Interlock",
+   "evidence": {
+    "change": {
+     "interlock": {
+      "decision": "DENY",
+      "rule": "approval_service",
+      "reason": "the approval service is not available (URLError)"
+     },
+     "trace_id": "0c2c2f506085f4d8f3fc6e6ecdb0bae0",
+     "plant_unchanged": true
+    },
+    "a_read_meanwhile": "ALLOW"
+   }
+  },
+  {
+   "case": "Audit output",
+   "status": "PASS",
+   "decided_by": "Interlock",
+   "evidence": {
+    "signed_chain": "[OK] 14 entries, none changed or missing\nhead: 14 8591f292a3eeec603859ff02658b2ab8abe1b1a6d29ffeedc65190616a309586",
+    "entries": 14,
+    "secrets_searched_for": 21,
+    "found": 0,
+    "searched": [
+     "guard_log",
+     "interlock_audit",
+     "openshell_log",
+     "plant_log"
+    ]
+   }
+  }
+ ]
+}

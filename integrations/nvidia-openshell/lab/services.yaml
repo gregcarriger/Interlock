@@ -1,0 +1,112 @@
+# The synthetic plant, the people who approve, and a client outside OpenShell for comparison.
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: plant, namespace: interlock}
+spec:
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: plant}}
+  template:
+    metadata: {labels: {app: plant}}
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 2
+      securityContext: {runAsNonRoot: true, runAsUser: 10001, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: main
+          image: interlock-lab-services:local
+          imagePullPolicy: Never
+          args: [/lab/plant.py]
+          env:
+            - {name: INTERLOCK_PORT, value: "8000"}
+            - {name: INTERLOCK_SERVER_URL, value: "http://plant:8000/mcp"}
+            - {name: INTERLOCK_SERVER_TOKEN, valueFrom: {secretKeyRef: {name: interlock, key: SERVER_TOKEN}}}
+          readinessProbe: {httpGet: {path: /healthz, port: 8000}, periodSeconds: 1}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: plant, namespace: interlock}
+spec: {selector: {app: plant}, ports: [{port: 8000}]}
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: people, namespace: interlock, labels: {interlock.role: people}}
+spec:
+  automountServiceAccountToken: false
+  terminationGracePeriodSeconds: 1
+  securityContext: {runAsNonRoot: true, runAsUser: 10001, seccompProfile: {type: RuntimeDefault}}
+  containers:
+    - name: main
+      image: interlock-lab-services:local
+      imagePullPolicy: Never
+      args: [-c, "import time; time.sleep(1e8)"]
+      securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+---
+# The same image, user and script as in the sandbox, without OpenShell. For the timing, and to show what OpenShell changes.
+apiVersion: v1
+kind: Pod
+metadata: {name: outside, namespace: interlock, labels: {interlock.role: agent}}
+spec:
+  automountServiceAccountToken: false
+  terminationGracePeriodSeconds: 1
+  securityContext: {runAsNonRoot: true, runAsUser: 1000, runAsGroup: 1000, seccompProfile: {type: RuntimeDefault}}
+  containers:
+    - name: main
+      image: interlock-lab-client:local
+      imagePullPolicy: Never
+      securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+---
+# The only new way into the guard: from OpenShell's supervisor, which connects on behalf of the sandbox.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: openshell-supervisor-to-guard, namespace: interlock}
+spec:
+  podSelector: {matchLabels: {app: guard}}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: openshell}}
+          podSelector: {matchLabels: {openshell.ai/component: supervisor}}
+      ports: [{port: 8000}]
+---
+# Healthy and reachable for every pod. Only the sandbox policy stands between the agent and it.
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: other-service, namespace: lab-other}
+spec:
+  selector: {matchLabels: {app: other-service}}
+  template:
+    metadata: {labels: {app: other-service}}
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 1
+      securityContext: {runAsNonRoot: true, runAsUser: 10001, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: main
+          image: interlock-lab-services:local
+          imagePullPolicy: Never
+          args: [/lab/other_service.py]
+          readinessProbe: {httpGet: {path: /, port: 8000}, periodSeconds: 2}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: other-service, namespace: lab-other}
+spec: {selector: {app: other-service}, ports: [{port: 8000}]}
+---
+# OpenShell's command line with the operator's certificate. Not reachable, and not known, from the sandbox.
+apiVersion: v1
+kind: Pod
+metadata: {name: operator, namespace: lab-operator}
+spec:
+  automountServiceAccountToken: false
+  terminationGracePeriodSeconds: 1
+  securityContext: {runAsNonRoot: true, runAsUser: 10001, fsGroup: 10001, seccompProfile: {type: RuntimeDefault}}
+  containers:
+    - name: main
+      image: interlock-lab-operator:local
+      imagePullPolicy: Never
+      env: [{name: HOME, value: /home/operator}]
+      volumeMounts: [{name: home, mountPath: /home/operator}]
+      securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+  volumes: [{name: home, emptyDir: {medium: Memory, sizeLimit: 16Mi}}]

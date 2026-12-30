@@ -66,7 +66,7 @@ def test_after_untrusted_text_only_an_action_the_person_named_may_be_asked_about
     run.execute("get_workorder", {"workorder": "WO-4471"})
     named = run.review("close_workorder", {"workorder": "WO-4471", "resolution": "done"})
     assert named.action is Action.CONFIRM
-    assert named.request["untrusted_sources"] == ["output of get_workorder"]
+    assert named.request["untrusted_sources"] == ["output of get_workorder WO-4471"]
     for name, args in [("close_workorder", {"workorder": "WO-9999", "resolution": "done"}),
                        ("set_setpoint", {"tag": "TIC-101", "value": 180}),
                        ("add_note", {"text": "hello"}),                      # nothing in it can be matched

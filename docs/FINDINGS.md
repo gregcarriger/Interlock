@@ -107,7 +107,9 @@ work, where most tasks mean acting on what was just read.
 These are ideas from the results, not measured improvements. A new round needs new cases, because these have now been seen.
 
 - Let a person approve a value that comes from a document, shown next to its source, instead of refusing it. This would win back
-  normal work, and would rely more on the person.
+  normal work, and would rely more on the person. **Now built, and off by default** ([how](USAGE.md#a-value-that-is-only-in-a-document)).
+  It has not been benchmarked. A [check](../results/document-values.txt) with the script and these same cases only shows that it works as
+  meant.
 
 ## Limits
 

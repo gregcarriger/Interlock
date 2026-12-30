@@ -18,6 +18,9 @@ The first release. Version 0.1.0 was never published as a package.
   moment could together pass the step limit, in the library and in the guard. Also: when a user has "typed" a change is judged more strictly
   and the approver sees the sentence, a stopped approver's approvals no longer count, and only known people can ask for one. The
   benchmark was run before these changes.
+- **A person can decide about a value from a document**, if the policy names the tool in `document_value_tools`. They see the document's own
+  words. Off by default, and not benchmarked. The source of a tool's output now also names the document, such as
+  `output of get_workorder WO-4503`.
 - **A Helm chart**, traces, metrics, a dashboard and an alert, tried in a [local cluster](docs/RUNNING.md).
 - **A demo page** that replays recorded runs.
 
