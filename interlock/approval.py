@@ -106,6 +106,8 @@ class SpentApprovals:
     """Remembers used approvals. Give it a file path so a restart does not forget."""
 
     def __init__(self, path: str):
+        if not path:
+            raise ValueError("give a file for used approvals: an empty name would forget them")
         self._lock = threading.Lock()
         self._db = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
         self._db.execute("CREATE TABLE IF NOT EXISTS spent (id TEXT PRIMARY KEY NOT NULL)")
@@ -174,10 +176,10 @@ class ApprovalVerifier:
                     return ApprovalCheck(False, f"'{name}' is outside the approved range {low} to {high}")
             elif (value if type(value) is str else finite_number(value)) != data["arguments"][name]:
                 return ApprovalCheck(False, f"'{name}' is not the approved value")
+        if self._spent.is_spent(data["id"]):  # before the time window: "it may have run" matters more than "too late"
+            return ApprovalCheck(False, ALREADY_USED)
         if not data["not_before"] <= now.timestamp() < data["expires"]:
             return ApprovalCheck(False, "approval is outside its time window")
-        if self._spent.is_spent(data["id"]):
-            return ApprovalCheck(False, ALREADY_USED)
         return ApprovalCheck(True, f"approved by {data['approver']} (approval {data['id'][:8]})",
                              data["id"], data["covers_untrusted"])
 

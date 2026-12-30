@@ -13,6 +13,7 @@ text came from and runs the tool with the arguments that were checked.
 from __future__ import annotations
 
 import os
+import threading
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum, IntEnum
@@ -243,12 +244,18 @@ class ActionBoundary:
         self._envelopes: EnvelopeRegistry = envelopes if envelopes is not None else EnvelopeRegistry()
         self._approvals = approvals
         self._read_current = read_current
+        # Share one boundary between all runs on one plant: this is what stops two writes at the same moment.
+        self.one_write = threading.RLock()
 
     def _current(self, tag: str) -> Optional[float]:
         try:
             return self._read_current(tag) if self._read_current else None
         except Exception:  # unavailable: the limit check turns this into a denial
             return None
+
+    def unit_of(self, tag: str) -> str:
+        known = self._envelopes.tags.get(tag)
+        return known.units if known else ""
 
     def describe_tag(self, tag: str) -> List[str]:
         """A tag's present value and limits, for the person deciding on an approval."""

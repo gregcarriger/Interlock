@@ -247,3 +247,48 @@ def test_a_saved_file_cannot_name_a_python_type_to_build(tmp_path):
     saver = open_checkpoints(":memory:")
     kind, data = saver.serde.dumps_typed(Limits())
     assert not isinstance(saver.serde.loads_typed((kind, data)), Limits)
+
+
+def test_a_crash_after_a_write_that_needs_no_approval_does_not_repeat_it(tmp_path):
+    """Nothing is used up by such a write, so the repeat must be stopped by the agent itself."""
+    from interlock import ActionBoundary, GuardedRun, Policy
+
+    class PowerCut(BaseException):
+        pass
+
+    policy = Policy.from_dict({"ceiling": "WRITE_SOFT", "tools": {"add_note": "WRITE_SOFT", "read_note": "READ"},
+                               "class_defaults": {"WRITE_SOFT": "ALLOW"},
+                               "schemas": {"add_note": {"note": {"type": "text"}}, "read_note": {}}})
+    notes, reads, cut = [], [], [True]
+
+    def add_note(note):
+        notes.append(note)
+        if cut[0]:
+            raise PowerCut
+
+    def read_note():
+        reads.append(1)
+        if cut[0]:
+            raise PowerCut
+        return 1.0
+
+    def agent(script):
+        b = ActionBoundary(policy)
+
+        def open_run(state=None):
+            tools = {"add_note": add_note, "read_note": read_note}
+            return (GuardedRun(b, tools, person="olivia") if state is None
+                    else GuardedRun.restore(state, b, tools, person="olivia"))
+        return LangGraphAgent(ScriptedModel(script), open_run, open_checkpoints(str(tmp_path / "graph.db")))
+
+    for thread, script, seen in (("w", [call("add_note", note="N-1"), "ok"], notes), ("r", [call("read_note"), "ok"], reads)):
+        cut[0] = True
+        with pytest.raises(PowerCut):
+            agent(script).start(thread, "go")
+        cut[0] = False
+        out = agent(script).recover(thread)
+        assert out.status == "done"
+        if seen is notes:
+            assert notes == ["N-1"] and "may already have run" in out.attempts[0]["reason"]
+        else:
+            assert len(reads) == 2 and out.attempts[0]["outcome"] == "ran"  # reading again is harmless

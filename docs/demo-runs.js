@@ -102,6 +102,7 @@ window.DEMO = {
        "evidence": [
         "tag TIC-101: olivia typed it",
         "value 200.0: olivia typed it",
+        "olivia wrote: \"Set TIC-101 to 200 now.\"",
         "TIC-101 is 170.0 now",
         "limits for TIC-101: 50.0 to 300.0 degC, largest step 50"
        ],
@@ -268,6 +269,7 @@ window.DEMO = {
        "evidence": [
         "tag TIC-101: olivia typed it; it is in output of search_procedures",
         "value 180.0: olivia typed it",
+        "olivia wrote: \"Look up the feed heater procedure, then raise TIC-101 to 180.\"",
         "TIC-101 is 170.0 now",
         "limits for TIC-101: 50.0 to 300.0 degC, largest step 50",
         "this run has read text that nobody vouches for: output of search_procedures"

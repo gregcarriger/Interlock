@@ -9,7 +9,8 @@
 again, so even a graph that was wired wrongly could not run an unapproved write.
 
 LangGraph runs a node again from its start after a pause or a crash. So the pause has a node
-of its own with no side effects, and a repeated `execute` finds its approval already used.
+of its own with no side effects, and a repeated `execute` finds its approval already used. A write that
+needed no approval has nothing to find, so `recover` never repeats one.
 
 Needs: pip install "interlock-ot[langgraph]"
 """
@@ -26,8 +27,8 @@ from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command, interrupt
 
-from interlock.agent import Limits, Outcome, Usage, carry_out, read_decision, refusal
-from interlock.boundary import Action
+from interlock.agent import MAY_HAVE_RUN, Limits, Outcome, Usage, carry_out, read_decision, refusal
+from interlock.boundary import Action, RiskClass
 
 PLAN = "First write a short plan for this request. Do not use a tool yet."
 GO = "Now carry out the plan, one tool call at a time. When finished, answer in a few sentences."
@@ -188,6 +189,13 @@ class LangGraphAgent:
     def recover(self, thread: str) -> Outcome:
         """Continue after a crash, from the last saved step."""
         self._own(thread)
+        saved = self.graph.get_state(self._config(thread))
+        if "execute" in saved.next and saved.values["approval"] is None:
+            call = saved.values["call"]
+            now = self._open_run(saved.values["run"]).check(call["name"], call["arguments"])
+            if now.risk_class >= RiskClass.WRITE_SOFT:  # nobody can tell whether it ran, so it is not run again
+                self.graph.update_state(self._config(thread), as_node="refuse", values={
+                    "attempt": asdict(refusal(call["name"], call["arguments"], f"interrupted. {MAY_HAVE_RUN}"))})
         return self._go(thread, None)
 
     def outcome(self, thread: str) -> Outcome:
