@@ -7,6 +7,7 @@ import json
 import os
 import secrets
 import sys
+import time
 from datetime import datetime, timedelta
 from typing import List
 
@@ -333,12 +334,16 @@ def _cmd_audit(args) -> int:
     key = os.environ.get("INTERLOCK_AUDIT_KEY", "").encode()
     if not os.path.exists(args.log):  # AuditLog would start a new one
         raise ValueError(f"there is no log at {args.log}")
-    try:
-        log = AuditLog(args.log, key)
-        count = log.verify(args.known_head)
-    except AuditError as damage:
-        print(f"[DAMAGED] {damage}")
-        return 1
+    for pause in (0.2, 0.5, None):
+        try:
+            log = AuditLog(args.log, key, create=False)
+            count = log.verify(args.known_head)
+            break
+        except AuditError as damage:
+            if pause is None:
+                print(f"[DAMAGED] {damage}")
+                return 1
+            time.sleep(pause)  # a log in use can change between its two files being read. Real damage stays
     print(f"[OK] {count} entries, none changed or missing\nhead: {log.head()}")
     return 0
 

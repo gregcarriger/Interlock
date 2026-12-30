@@ -18,7 +18,7 @@ import os
 import threading
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Mapping, Optional, Tuple
+from typing import Any, Dict, Iterator, List, Mapping, Optional, Tuple
 
 from interlock import strictjson
 from interlock.schema import ToolSchema
@@ -53,12 +53,13 @@ def redact(schema: Optional[ToolSchema], arguments: Any) -> Dict[str, Any]:
 
 
 class AuditLog:
-    def __init__(self, path: str, key: bytes):
+    def __init__(self, path: str, key: bytes, create: bool = True):
+        """create=False: a missing log is damage, not a new start. Use it when a log should already exist."""
         if not isinstance(key, bytes) or len(key) < 32:
             raise ValueError("the audit key must be at least 32 bytes")
         self._path, self._head_path, self._key = Path(path), Path(f"{path}.head"), key
         self._lock = threading.Lock()
-        if not self._path.exists() and not self._head_path.exists():
+        if create and not self._path.exists() and not self._head_path.exists():
             self._count, self._last = 0, _START
             self._store_head()  # from here on, a missing head means damage
         self._count, self._last = self._check()  # refuses to continue a damaged log
@@ -112,11 +113,16 @@ class AuditLog:
         return f"{self._count} {self._last}"
 
     def entries(self) -> List[dict]:
+        return list(self._each())
+
+    def _each(self) -> Iterator[Any]:
+        """One entry at a time, because a log can grow far larger than memory."""
         if not self._path.exists():
-            return []
+            return
         try:
-            lines = self._path.read_text(encoding="utf-8").splitlines()
-            return [strictjson.loads(line) for line in lines]
+            with open(self._path, encoding="utf-8", newline="\n") as lines:
+                for line in lines:
+                    yield strictjson.loads(line)
         except (OSError, ValueError) as exc:
             raise AuditError(f"the audit log cannot be read: {type(exc).__name__}") from exc
 
@@ -126,25 +132,26 @@ class AuditLog:
             return self._check(known_head)[0]
 
     def _check(self, known_head: Optional[str] = None) -> Tuple[int, str]:
-        hashes = [_START]
-        for number, entry in enumerate(self.entries(), 1):
+        # A crash after an entry and before its head leaves exactly one entry more, so the last two ends are kept.
+        count, before, last = 0, "", f"0 {_START}"
+        known = known_head is None or known_head.strip() == last
+        for number, entry in enumerate(self._each(), 1):
             content = {k: v for k, v in entry.items() if k != "hash"} if isinstance(entry, dict) else {}
-            if content.get("n") != number or content.get("previous") != hashes[-1] or \
+            if content.get("n") != number or content.get("previous") != last.split()[1] or \
                     not hmac.compare_digest(str(entry.get("hash")).encode(), self._hash(content).encode()):
                 raise AuditError(f"entry {number} was changed, moved or removed")
-            hashes.append(entry["hash"])
+            count, before, last = number, last, f"{number} {entry['hash']}"
+            known = known or known_head.strip() == last
         try:
             head, _, signature = self._head_path.read_text(encoding="utf-8").strip().rpartition(" ")
         except (OSError, ValueError) as exc:
             raise AuditError(f"the head of the audit log cannot be read: {type(exc).__name__}") from exc
-        # A crash after an entry and before its head leaves exactly one entry more.
-        ends = [f"{n} {hashes[n]}" for n in range(max(0, len(hashes) - 2), len(hashes))]
-        if head not in ends or not hmac.compare_digest(signature.encode(), self._hash({"head": head}).encode()):
+        if head not in (before, last) or not hmac.compare_digest(signature.encode(), self._hash({"head": head}).encode()):
             raise AuditError("the log does not end where its head says: entries were removed or added")
-        if known_head is not None and known_head.strip() not in (f"{n} {h}" for n, h in enumerate(hashes)):
+        if not known:
             raise AuditError("the log does not contain the head that was kept elsewhere")
-        self._head_is_old = head != ends[-1]
-        return len(hashes) - 1, hashes[-1]
+        self._head_is_old = head != last
+        return count, last.split()[1]
 
 
 def _cut(path: Path, size: int) -> None:

@@ -37,6 +37,8 @@ class JwtVerifier(TokenVerifier):
                                          "strict_aud": True})  # one audience, and it is this server
         except (jwt.PyJWTError, AttributeError, TypeError, ValueError):
             return None
+        if not all(type(claims[name]) in (int, float) for name in ("exp", "iat")):
+            return None
         if claims["exp"] - claims["iat"] > LONGEST or claims["exp"] <= time.time():
             return None
         if not all(type(claims[name]) is str and claims[name] for name in ("sub", "client_id")):

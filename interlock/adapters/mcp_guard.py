@@ -15,6 +15,7 @@ Needs: pip install "interlock-ot[mcp]"
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import time
@@ -95,7 +96,9 @@ class ApprovedTools:
             return Refusal("tool_unknown", "nobody has approved this tool")
         if now is None:
             return Refusal("tool_changed", "the server no longer offers this tool")
-        changed = sorted(k for k in {*now, *self._tools[name]} if now.get(k) != self._tools[name].get(k))
+        # Compared as text, because Python calls 1 and true equal.
+        changed = sorted(k for k in {*now, *self._tools[name]}
+                         if json.dumps(now.get(k), sort_keys=True) != json.dumps(self._tools[name].get(k), sort_keys=True))
         if changed:
             return Refusal("tool_changed", f"the tool has changed since a person approved it ({', '.join(changed)})")
         return None
@@ -121,19 +124,26 @@ class Call:
     sent: bool = False  # has the server behind the guard been asked to do it?
     tool_seconds: float = 0.0
     result: Optional[types.CallToolResult] = None
+    finished: bool = False  # the tool answered and the answer has been dealt with
     started: float = field(default_factory=time.perf_counter)
 
 
 class McpGuard:
     def __init__(self, upstream: Callable[[], Client], policy: Policy, registry: Registry, approved: ApprovedTools,
                  audit: AuditLog, verifier: ApprovalVerifier, find_approvals: Callable[[str, str, dict], List[str]],
-                 limits: Optional[EnvelopeRegistry] = None, value_tool: str = "read_tag"):
+                 limits: Optional[EnvelopeRegistry] = None, value_tool: str = "read_tag", longest: float = 30.0):
         """upstream: opens a connection to the real server, with the guard's own credentials.
         find_approvals(person, tool, arguments): signed approvals for exactly this call.
-        value_tool: the server's tool that returns a tag's present value, for the step limit."""
+        value_tool: the server's tool that returns a tag's present value, for the step limit.
+        longest: seconds that the server may take for one answer, however slowly it sends it."""
         self._upstream, self._policy, self._registry, self._approved = upstream, policy, registry, approved
         self._audit, self._verifier, self._find, self._value_tool = audit, verifier, find_approvals, value_tool
         self._limits, self._engine = limits or EnvelopeRegistry.default(), Interlock()
+        self._longest = longest
+        # One change at a time, from the check to the end of the change. Otherwise two approved changes could each be
+        # checked against the old value and together pass the step limit.
+        self._one_write = anyio.Lock()
+        registry.expect(name for schema in policy.schemas.values() for name in schema.args)
         for name in policy.tools:  # start at zero, or an alert would miss the first refusals after a restart
             if policy.risk_of(name) >= RiskClass.WRITE_SOFT:
                 for rule in REASONS:
@@ -151,7 +161,8 @@ class McpGuard:
         if self._registry.refusal(person, agent):
             return types.ListToolsResult(tools=[])
         async with self._upstream() as client:
-            offered = await all_tools(client)
+            with anyio.fail_after(self._longest):
+                offered = await all_tools(client)
         return types.ListToolsResult(tools=[
             self._approved.as_approved(name) for name in sorted(self._policy.tools)
             if not self._registry.refusal(person, agent, name) and not self._approved.problem(name, offered)])
@@ -161,12 +172,14 @@ class McpGuard:
         try:
             refusal = await self._check_and_run(call)
         except Exception as exc:  # the server is away or its answer made no sense, or a disk is full
+            refusal = None
             while getattr(exc, "exceptions", None):  # the reason, not the group around it
                 exc = exc.exceptions[0]
-            refusal = Refusal("server", (
-                f"the server behind the guard failed ({type(exc).__name__}). If this was a change, it may have happened: "
-                "check before doing anything else") if call.sent else
-                f"something that the guard needs has failed ({type(exc).__name__}), so nothing was changed")
+            if not call.finished:  # after that, only closing the connection can fail, and the answer still stands
+                refusal = Refusal("server", (
+                    f"the server behind the guard failed ({type(exc).__name__}). If this was a change, it may have "
+                    "happened: check before doing anything else") if call.sent else
+                    f"something that the guard needs has failed ({type(exc).__name__}), so nothing was changed")
         self._measure(call, refusal)
         if refusal is None:
             return call.result
@@ -190,11 +203,22 @@ class McpGuard:
         except SchemaError as exc:
             return Refusal("arguments", str(exc))
         async with self._upstream() as client:
-            refusal = self._approved.problem(call.tool, await all_tools(client))
-            # Asked last, right before the action, so a stop during the steps above still counts.
-            return refusal or await anyio.to_thread.run_sync(partial(self._run, client, call, schema, arguments))
+            with anyio.fail_after(self._longest):
+                offered = await all_tools(client)
+            refusal = self._approved.problem(call.tool, offered)
+            if refusal:
+                return refusal
+            # The registry is asked again in there, right before the action, so a stop during the steps above still counts.
+            is_write = self._policy.risk_of(call.tool) >= RiskClass.WRITE_SOFT
+            async with self._one_write if is_write else contextlib.nullcontext():
+                return await anyio.to_thread.run_sync(partial(self._run, client, offered, call, schema, arguments))
 
-    def _run(self, client: Client, call: Call, schema: Any, arguments: dict) -> Optional[Refusal]:
+    async def _ask(self, client: Client, tool: str, arguments: dict) -> types.CallToolResult:
+        with anyio.fail_after(self._longest):
+            return await client.call_tool(tool, arguments)
+
+    def _run(self, client: Client, offered: List[types.Tool], call: Call, schema: Any,
+             arguments: dict) -> Optional[Refusal]:
         """In a worker thread, because the checks are ordinary code that may wait for a disk."""
         approval, checked = None, None
 
@@ -205,12 +229,14 @@ class McpGuard:
             self._record(call, "ALLOW", "approval" if approval else "read", checked.reasons[-1], checked.approval_id)
             started, call.sent = time.perf_counter(), True
             try:
-                call.result = anyio.from_thread.run(client.call_tool, call.tool, exact)
+                call.result = anyio.from_thread.run(self._ask, client, call.tool, exact)
             finally:
                 call.tool_seconds += time.perf_counter() - started
 
         def present_value(tag: str) -> float:
-            result = anyio.from_thread.run(client.call_tool, self._value_tool, {"tag": tag})
+            if self._approved.problem(self._value_tool, offered):
+                raise ValueError("the tool that gives the present value is not the one that was approved")
+            result = anyio.from_thread.run(self._ask, client, self._value_tool, {"tag": tag})
             if result.is_error:
                 raise ValueError("no value")
             return float(strictjson.loads(result.content[0].text))
@@ -250,6 +276,7 @@ class McpGuard:
                 self._record(call, "FAILED" if call.result.is_error else "DONE", "approval", "", checked.approval_id)
             except AuditError:  # it did run, so saying "refused" would be a lie. The log holds the ALLOW before it
                 _log.error("a change ran, but its outcome could not be recorded: %s", call.tool)
+        call.finished = True
         return None
 
     # --- writing down and measuring ---

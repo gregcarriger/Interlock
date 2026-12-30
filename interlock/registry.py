@@ -15,7 +15,7 @@ import os
 import re
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Collection, List, Mapping, Optional, Tuple
+from typing import Any, Collection, Iterable, List, Mapping, Optional, Set, Tuple
 
 from interlock import strictjson
 
@@ -32,7 +32,14 @@ class Refusal:
 class Registry:
     def __init__(self, inventory: str, stopped: str):
         self._inventory, self._stopped = Path(inventory), Path(stopped)
+        self._arguments: Optional[Set[str]] = None
         self.load()  # a mistake in the file should stop the start, not the first call
+
+    def expect(self, arguments: Iterable[str]) -> None:
+        """The arguments that the tools have. From here on, a limit on any other name is a mistake in the file:
+        otherwise a misspelled limit would be no limit at all."""
+        self._arguments = set(arguments)
+        self.load()
 
     def load(self) -> Tuple[dict, dict]:
         data = strictjson.check_keys(strictjson.load(str(self._inventory)), ("users", "agents"), "registry")
@@ -46,6 +53,8 @@ class Registry:
                 only = spec.get("only", {})
                 if not isinstance(only, dict) or not all(_texts(values) for values in only.values()):
                     raise ValueError(f"registry: {name}: only must map an argument to a list of values")
+                if self._arguments is not None and not set(only) <= self._arguments:
+                    raise ValueError(f"registry: {name}: only limits an argument that no tool has")
                 if type(spec.get("may_approve", False)) is not bool:
                     raise ValueError(f"registry: {name}: may_approve must be true or false")
                 if group == "agents" and spec.get("owner") not in data.get("users", {}):
@@ -81,12 +90,19 @@ class Registry:
                 return Refusal("permission", f"this user may only use certain values of '{name}'")
         return None
 
+    def is_active(self, person: Optional[str]) -> bool:
+        """Known, not stopped, and the kill switch is off."""
+        return self._active(person) is not None
+
     def may_approve(self, person: Optional[str]) -> bool:
+        return bool((self._active(person) or {}).get("may_approve"))
+
+    def _active(self, person: Optional[str]) -> Optional[dict]:
         try:
             users, stopped = self.load()[0], set(os.listdir(self._stopped))
         except (OSError, ValueError):
-            return False
-        return bool(users.get(person or "", {}).get("may_approve")) and not {KILL, f"user.{person}"} & stopped
+            return None
+        return None if {KILL, f"user.{person}"} & stopped else users.get(person or "")
 
     # --- for the person in charge ---
     def stop(self, kind: str, name: str = "") -> None:

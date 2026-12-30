@@ -35,7 +35,14 @@ from interlock.registry import Registry
 from interlock.schema import SchemaError
 
 VALID_FOR = timedelta(minutes=15)
+WAITS_FOR = 3600.0  # seconds. After that, nobody is asked about it any more
 MOST_WAITING = 1000
+MOST_PER_PERSON = 20
+LONGEST_BODY = 100_000  # bytes
+
+
+class TooLong(ValueError):
+    pass
 
 
 def approval_app(key: bytes, claim_secret: str, verifier: TokenVerifier, policy: Policy, registry: Registry,
@@ -44,8 +51,13 @@ def approval_app(key: bytes, claim_secret: str, verifier: TokenVerifier, policy:
     if len(claim_secret) < 32:
         raise ValueError("the claim secret must have at least 32 characters")
     waiting: Dict[str, dict] = {}
+    asked_at: Dict[str, float] = {}
     approved: List[dict] = []
     lock = threading.Lock()
+
+    def forget_old() -> None:
+        for number in [n for n, asked in asked_at.items() if time.monotonic() - asked > WAITS_FOR]:
+            del waiting[number], asked_at[number]
 
     def bearer(request: Request) -> str:
         kind, _, value = request.headers.get("authorization", "").partition(" ")
@@ -59,7 +71,12 @@ def approval_app(key: bytes, claim_secret: str, verifier: TokenVerifier, policy:
         return JSONResponse({"error": why}, status_code=status)
 
     async def body(request: Request, *fields: str) -> dict:
-        data = strictjson.loads(await request.body())
+        raw = b""
+        async for part in request.stream():
+            raw += part
+            if len(raw) > LONGEST_BODY:
+                raise TooLong(f"send at most {LONGEST_BODY} bytes")
+        data = strictjson.loads(raw)
         if not isinstance(data, dict) or set(data) != set(fields):
             raise ValueError(f"send exactly: {', '.join(fields)}")
         schema = policy.schemas.get(data["tool"]) if type(data["tool"]) is str else None
@@ -72,37 +89,49 @@ def approval_app(key: bytes, claim_secret: str, verifier: TokenVerifier, policy:
         who = await person(request)
         if not who:
             return no(401, "sign in first")
+        if not registry.is_active(who):  # a valid sign-in is not enough to take one of the waiting places
+            return no(403, "this person is not known, or has been stopped")
         try:
             wanted = await body(request, "tool", "arguments")
+        except TooLong as exc:
+            return no(413, str(exc))
         except (ValueError, SchemaError) as exc:
             return no(400, str(exc))
         with lock:
+            forget_old()
             if len(waiting) >= MOST_WAITING:
                 return no(503, "too many requests are waiting")
+            if sum(one["person"] == who for one in waiting.values()) >= MOST_PER_PERSON:
+                return no(429, "you have too many requests waiting")
             number = secrets.token_hex(8)
             waiting[number] = {"id": number, "person": who, **wanted}
-        return JSONResponse(waiting[number], status_code=201)
+            asked_at[number] = time.monotonic()
+            answer = dict(waiting[number])
+        return JSONResponse(answer, status_code=201)
 
     async def show(request: Request) -> JSONResponse:
         if not registry.may_approve(await person(request)):
             return no(403, "only an approver may see this")
-        return JSONResponse(list(waiting.values()))
+        with lock:
+            forget_old()
+            return JSONResponse(list(waiting.values()))
 
     async def approve(request: Request) -> JSONResponse:
         who = await person(request)
         if not registry.may_approve(who):
             return no(403, "only an approver may do this")
         with lock:
+            forget_old()
             wanted = waiting.get(request.path_params["id"])
             if wanted is None:
                 return no(404, "no such request")
             if wanted["person"] == who:
                 return no(403, "a person cannot approve their own request")
-            del waiting[wanted["id"]]
+            del waiting[wanted["id"]], asked_at[wanted["id"]]
             # covers_untrusted: the person typed the change here, so what the agent has read did not choose it.
             token = issue_approval(key, tool=wanted["tool"], arguments=wanted["arguments"], person=wanted["person"],
                                    approver=who, valid_for=VALID_FOR, covers_untrusted=True)
-            approved.append({**wanted, "token": token, "until": time.time() + VALID_FOR.total_seconds()})
+            approved.append({**wanted, "approver": who, "token": token, "until": time.time() + VALID_FOR.total_seconds()})
         return JSONResponse({"approved": wanted["id"], "minutes": VALID_FOR.total_seconds() / 60})
 
     async def claim(request: Request) -> JSONResponse:
@@ -114,8 +143,10 @@ def approval_app(key: bytes, claim_secret: str, verifier: TokenVerifier, policy:
             return no(400, str(exc))
         with lock:
             approved[:] = [a for a in approved if a["until"] > time.time()]
-            # Kept until it expires. The guard remembers which ones were used.
-            found = [a["token"] for a in approved if all(a[k] == wanted[k] for k in wanted)]
+            # Kept until it expires. The guard remembers which ones were used. An approval counts only while
+            # the person who gave it may still approve.
+            found = [a["token"] for a in approved if all(a[k] == wanted[k] for k in wanted)
+                     and registry.may_approve(a["approver"])]
         return JSONResponse({"approvals": found})
 
     async def health(_: Request) -> JSONResponse:
