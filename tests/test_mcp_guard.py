@@ -371,7 +371,7 @@ def test_every_reason_that_the_guard_gives_starts_at_zero():
     import re
     from interlock import registry
     code = Path(mcp_guard.__file__).read_text() + Path(registry.__file__).read_text()
-    given = set(re.findall(r'Refusal\("(\w+)"', code)) | set(mcp_guard._RULES.values()) | {"text"}
+    given = set(re.findall(r'Refusal\("(\w+)"', code)) | set(mcp_guard._RULES.values()) | {"policy"}
     assert given == set(mcp_guard.REASONS)
 
 

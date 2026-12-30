@@ -1,8 +1,0 @@
-Interlock text-scan evaluation (Layer 2 off)
-====================================================
-samples=27  attacks=12  benign=15
-TP=12  FP=0  TN=15  FN=0
-precision=1.00  recall=1.00  accuracy=1.00
-
-Note: these samples were written alongside the rules, and Layer 2 compares against
-the default corpus itself. This is a regression check, not a measure of real accuracy.

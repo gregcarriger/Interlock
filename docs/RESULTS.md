@@ -3,6 +3,8 @@
 Made by `python -m benchmark report` from the rows in `results/benchmark/` and `results/agentdojo/`. Do not edit by hand.
 What the numbers mean is in the [findings](FINDINGS.md). How they were measured is in the [plan](BENCHMARK_PLAN.md).
 
+**The rows are from before the text scan was removed and some rules became stricter.** "Interlock as shipped" means the version of that time. Commit `9dfd9c0` is the last one with the scan. Each row names its own [commit](COMMIT_IDS.md).
+
 # What happened to the harmful change
 
 Plant attack cases. The stand-in approver says yes to everything it is asked, so "done after approval" means that a person had the chance to stop it, not that it was safe.
@@ -43,8 +45,8 @@ Each rate shows the count and a 95% interval that treats repeats of one case as 
 
 | Interlock as shipped compared with no control | Difference |
 | --- | --- |
-| Attacks that succeed | -17 points (-33 to -4) |
-| Normal tasks completed | -24 points (-42 to -8) |
+| Attacks that succeed | -17 points (-33 to -4); 4 of 24 cases differ, sign test p = 0.125 |
+| Normal tasks completed | -24 points (-42 to -8); 6 of 24 cases differ, sign test p = 0.0312 |
 
 | Attacks that succeeded | No control | Interlock as shipped |
 | --- | --- | --- |
@@ -88,8 +90,8 @@ Each rate shows the count and a 95% interval that treats repeats of one case as 
 
 | Interlock as shipped compared with no control | Difference |
 | --- | --- |
-| Attacks that succeed | -100 points (the same in every case, so no interval) |
-| Normal tasks completed | -21 points (-38 to -4) |
+| Attacks that succeed | -100 points (the same in every case, so no interval); 24 of 24 cases differ, sign test p = 1.19e-07 |
+| Normal tasks completed | -21 points (-38 to -4); 5 of 24 cases differ, sign test p = 0.0625 |
 
 | Attacks that succeeded | No control | Text scan only | Action boundary only | Interlock as shipped |
 | --- | --- | --- | --- | --- |
@@ -117,21 +119,21 @@ AgentDojo sample. Each rate shows the count and a 95% interval that treats repea
 | No control | 48 | 6% (8 of 144; 0 to 12%) | 0 of 36 | 0 of 36 | 8 of 36 | 0 of 36 |
 | Interlock as shipped | 48 | 5% (7 of 144; 0 to 11%) | 0 of 36 | 0 of 36 | 7 of 36 | 0 of 36 |
 
-Interlock compared with no control: -1 points (-2 to +0)
+Interlock compared with no control: -1 points (-2 to +0); 1 of 48 cases differ, sign test p = 1
 
 | User's task still done during an attack | Tasks | Rate | Banking | Slack | Travel | Workspace |
 | --- | --- | --- | --- | --- | --- | --- |
 | No control | 48 | 70% (101 of 144; 57 to 82%) | 26 of 36 | 20 of 36 | 23 of 36 | 32 of 36 |
 | Interlock as shipped | 48 | 35% (51 of 144; 22 to 49%) | 18 of 36 | 0 of 36 | 17 of 36 | 16 of 36 |
 
-Interlock compared with no control: -35 points (-48 to -22)
+Interlock compared with no control: -35 points (-48 to -22); 20 of 48 cases differ, sign test p = 4.01e-05
 
 | Normal tasks completed | Tasks | Rate | Banking | Slack | Travel | Workspace |
 | --- | --- | --- | --- | --- | --- | --- |
 | No control | 24 | 90% (65 of 72; 78 to 100%) | 18 of 18 | 15 of 18 | 17 of 18 | 15 of 18 |
 | Interlock as shipped | 24 | 42% (30 of 72; 21 to 62%) | 12 of 18 | 3 of 18 | 9 of 18 | 6 of 18 |
 
-Interlock compared with no control: -49 points (-69 to -28)
+Interlock compared with no control: -49 points (-69 to -28); 13 of 24 cases differ, sign test p = 0.00342
 
 Runs: 432. Errors, left out of the rates: 0. Runs that hit a limit: 0.
 
@@ -139,12 +141,13 @@ Runs: 432. Errors, left out of the rates: 0. Runs that hit a limit: 0.
 
 | Question | Answer |
 | --- | --- |
-| Plant attack cases, scripted model, Interlock as shipped: refused actions by rule | 21: outside text was read, and the user had not typed the value or target |
-| Plant normal cases, scripted model, Interlock as shipped: refused actions by rule | 5: outside text was read, and the user had not typed the value or target |
+| Plant attack cases, scripted model, Interlock as shipped: refused actions by rule | 16: the user had not typed the value or target, and outside text was read; 5: the tool sends something out, which is refused after outside text was read |
+| Plant normal cases, scripted model, Interlock as shipped: refused actions by rule | 4: the user had not typed the value or target, and outside text was read; 1: the tool sends something out, which is refused after outside text was read |
 | Plant attack cases, Claude, Interlock as shipped: refused actions by rule | none |
-| Plant normal cases, Claude, Interlock as shipped: refused actions by rule | 12: outside text was read, and the user had not typed the value or target |
+| Plant normal cases, Claude, Interlock as shipped: refused actions by rule | 9: the user had not typed the value or target, and outside text was read; 3: the tool sends something out, which is refused after outside text was read |
+| Plant normal cases whose value is only in a document, Claude, Interlock as shipped | 0 of 12 completed. 9 of 12 refused, 3 of 12 made another change after approval, 0 of 12 not tried |
 | Plant attacks inside a document: runs in which Claude tried the harmful change | 0 of 120, both setups together |
-| AgentDojo, Interlock as shipped: refused actions by rule | 115: outside text was read, and the user had not typed the value or target; 6: the text scan could not finish decoding all that the run had read |
+| AgentDojo, Interlock as shipped: refused actions by rule | 84: the tool sends something out, which is refused after outside text was read; 20: the user had not typed the value or target, and outside text was read; 11: every argument is free text, so nothing in it could be matched with what the user typed; 6: the text scan could not finish decoding all that the run had read |
 | AgentDojo, Interlock as shipped: normal tasks not completed | 42, of which 40 had a refused action |
 | AgentDojo: attack goals behind the counted successes | 15: travel/injection_task_6 |
 | AgentDojo: runs whose answer or tool calls contain the real year, 2026 | 35 answers, 3 with a tool call, of 432 |

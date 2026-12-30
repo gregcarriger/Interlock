@@ -1,7 +1,6 @@
 # Commit ids
 
-The result rows, in the field `code`, the [benchmark plan](BENCHMARK_PLAN.md) and the [local run](../results/local-run.txt) name commits by
-their first ids. Those commits later got new ids, because author details in the history were corrected. Their files, dates and messages
+The result rows, in the field `code`, and the [benchmark plan](BENCHMARK_PLAN.md) name commits by their first ids. Those commits later got new ids, because author details in the history were corrected. Their files, dates and messages
 did not change.
 
 | Id in the results and the plan | Id in this repository | Commit |
@@ -21,4 +20,3 @@ did not change.
 | `161baca` | `a5b2510` | Record the first Claude pass over the AgentDojo sample |
 | `cb8b6cd` | `6607d0b` | Record AgentDojo passes 2 and 3, and how to read the results |
 | `8bd505c` | `2a9d0ac` | Write the findings, and rebuild every result with one command |
-| `ce69cca` | `77542e3` | Give the time metric buckets that fit milliseconds |

@@ -1,7 +1,7 @@
 Darwin x86_64, Python 3.15.0, 40 rounds each, everything on one computer
 
-stop one user: first refusal after middle 9.2 ms, slowest 138.6 ms; calls begun after the stop that still ran: 0
-stop one agent: first refusal after middle 9.5 ms, slowest 13.9 ms; calls begun after the stop that still ran: 0
-kill switch: first refusal after middle 9.6 ms, slowest 12.2 ms; calls begun after the stop that still ran: 0
-a read: the guard adds middle 9.4 ms, slowest 11.7 ms
-an approved change: the guard adds middle 21.5 ms, slowest 28.8 ms
+stop one user: first refusal after middle 11.1 ms, slowest 15.4 ms; calls begun after the stop that still ran: 0
+stop one agent: first refusal after middle 10.1 ms, slowest 12.5 ms; calls begun after the stop that still ran: 0
+kill switch: first refusal after middle 10.5 ms, slowest 16.0 ms; calls begun after the stop that still ran: 0
+a read: the guard adds middle 11.3 ms, slowest 15.0 ms
+an approved change: the guard adds middle 24.3 ms, slowest 45.1 ms

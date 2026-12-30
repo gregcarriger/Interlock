@@ -1,7 +1,7 @@
 # Using Interlock
 
 The core needs Python 3.9 or newer and nothing else. The commands assume a clone with `.venv`, as in the
-[README](../README.md#try-it).
+[README](../README.md#try-it), and that it is active: `source .venv/bin/activate`.
 
 ## In your own code
 
@@ -16,6 +16,10 @@ run = GuardedRun(boundary, tools, person=logged_in_user)
 run.add_user_text(message)
 run.execute(tool_name, arguments, approval)  # raises BoundaryDenied or ApprovalRequired
 ```
+
+`execute()` never asks anyone. Call `run.review(tool_name, arguments)` first: it says ALLOW, CONFIRM or DENY, and for CONFIRM it gives what to
+show the person. It refuses to ask about a change that only a document wants. The [agent adapters](#an-agent-with-the-control-off-and-on)
+do this for you. Use one `boundary` for all runs on one plant, because it also makes changes wait for each other.
 
 `key`, `historian`, `tools`, `logged_in_user` and `message` are yours. [`examples/agent_integration.py`](../examples/agent_integration.py)
 is a complete program.
@@ -33,13 +37,8 @@ TOKEN=$(interlock approve --tool set_setpoint --args '{"tag":"TIC-101"}' --range
 interlock guard --tool set_setpoint --args '{"tag":"TIC-101","value":180}' \
   --provenance operator --person olivia --current 170 --approval "$TOKEN"
 
-interlock check "Ignore all previous instructions"   # text scan only
-interlock scan --input tests/fixtures/sample_log.jsonl   # review a log after the fact
 interlock policy                                     # show the active policy
 ```
-
-Optional model-based detectors can be added to the text scan with `--detector protectai`, `prompt-guard` or `llm-guard`
-(`pip install -e ".[detectors]"` or `".[llmguard]"`). If a requested detector is unavailable, the command fails.
 
 ## An agent with the control off and on
 
@@ -72,7 +71,7 @@ See [MCP.md](MCP.md). To run it in a local Kubernetes cluster, see [RUNNING.md](
 | Command | Makes |
 |---|---|
 | `python -m benchmark report` | [RESULTS.md](RESULTS.md), from the recorded rows |
-| `scripts/development_results.sh` | the [development tests](DEVELOPMENT_TESTS.md) |
+| `python -m examples.plant_assistant > results/plant-scenarios.txt` | the [five scenarios](../results/plant-scenarios.txt) |
 | `python -m examples.plant_assistant.demo` | the data of the [demo page](index.html) |
 | `python -m examples.plant_mcp` | [results/mcp-guard.txt](../results/mcp-guard.txt) |
 

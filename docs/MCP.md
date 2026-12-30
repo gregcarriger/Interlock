@@ -33,8 +33,9 @@ The expected output is in [results/mcp-guard.txt](../results/mcp-guard.txt).
    the model never sees the new text.
 5. **The values.** A user can be limited to certain records or tags.
 6. **For a change: an approval.** A person asks for the exact change in the approval service. A different person approves
-   it. An agent's token does not work there, so the agent cannot start this.
-7. **Limits.** Range, step and safety-critical tags. An approval does not override them.
+   it. An agent's token does not work there, so the agent cannot start this. If the approver is stopped, their approvals no longer count.
+7. **Limits.** Range, step and safety-critical tags. An approval does not override them. Changes run one at a time, so
+   two approved ones cannot pass the step limit together.
 8. **The user and the agent, again.** A stop during steps 3 to 7 still counts.
 9. **The audit log.** If the decision cannot be written, nothing runs.
 
@@ -50,7 +51,7 @@ interlock stop user olivia --registry registry.json --stopped stopped/
 interlock stop everything --registry registry.json --stopped stopped/
 ```
 
-Use `allow` in place of `stop` to undo it. In the [recorded measurement](../results/mcp-guard-speed.txt), no call that began after a
+`stopped/` must exist: run `mkdir stopped` when you set this up, not in an emergency. Use `allow` in place of `stop` to undo it. In the [recorded measurement](../results/mcp-guard-speed.txt), no call that began after a
 stop still ran (40 rounds for each kind, everything on one computer). A call that is already at the server is not called back.
 
 `python -m examples.plant_mcp --measure` repeats the measurement. It also shows the time the guard adds to a call.
@@ -88,7 +89,11 @@ standard library.
 - **The signing key is shared** by the guard and the approval service.
 - **Putting back older copies of both audit files is not noticed**, unless you keep the line from `interlock audit` somewhere else
   and compare it with `--known-head`.
-- **One guard writes one log.** Two guards need two logs.
+- **One guard writes one log.** Two guards need two logs, and they do not wait for each other's changes. Run one guard per plant.
+- **If the audit log and the list of used approvals are both deleted**, the guard starts as if it were new. If only one is gone, it does
+  not start.
+- **An approval given before the kill switch was used counts again** when the switch is turned off, until it is 15 minutes old.
+- **A very large answer from the server is read into memory.** Its time is limited (30 seconds), its size is not.
 - **Approving a tool definition is a person's judgment.** The guard detects a change. It cannot tell that the first version was honest.
 - **A server can behave differently without changing its description.** The guard cannot see that.
 - **The [benchmark](FINDINGS.md) did not test this guard.** It tested the library inside an agent.

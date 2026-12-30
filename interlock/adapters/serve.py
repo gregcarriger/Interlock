@@ -26,7 +26,7 @@ from interlock.adapters.approvals import approval_app, claims_from
 from interlock.adapters.mcp_guard import ApprovedTools, McpGuard, all_tools
 from interlock.adapters.tokens import JwtVerifier
 from interlock.approval import ApprovalVerifier, SpentApprovals
-from interlock.audit import AuditLog
+from interlock.audit import AuditError, AuditLog
 from interlock.boundary import Policy
 from interlock.registry import Registry
 
@@ -88,13 +88,23 @@ def _shared() -> tuple:
             partial(JwtVerifier, key, issuer=issuer), issuer)
 
 
+def open_state(folder: Path, audit_key: bytes) -> "tuple[AuditLog, SpentApprovals]":
+    """The audit log and the list of used approvals. They are made together, so if only one is there, the other was lost."""
+    spent = folder / "spent.db"
+    log = AuditLog(str(folder / "audit.jsonl"), audit_key, create=not spent.exists())
+    if not log.head().startswith("0 ") and not spent.exists():
+        raise AuditError(f"the audit log has entries, but {spent} is missing. Without it, an approval could be used twice")
+    return log, SpentApprovals(str(spent))
+
+
 def guard_app():
     policy, registry, verifier, issuer = _shared()
     state, url = Path(setting("STATE")), setting("URL")
+    log, spent = open_state(state, setting("AUDIT_KEY").encode())
     guard = McpGuard(
         connect(setting("SERVER_URL"), setting("SERVER_TOKEN")), policy, registry,
-        ApprovedTools(setting("APPROVED_TOOLS")), AuditLog(str(state / "audit.jsonl"), setting("AUDIT_KEY").encode()),
-        ApprovalVerifier(setting("APPROVAL_KEY").encode(), SpentApprovals(str(state / "spent.db"))),
+        ApprovedTools(setting("APPROVED_TOOLS")), log,
+        ApprovalVerifier(setting("APPROVAL_KEY").encode(), spent),
         claims_from(setting("APPROVALS_URL"), setting("CLAIM_SECRET")))
     return protected(guard.server, url, issuer, verifier(audience=url))
 

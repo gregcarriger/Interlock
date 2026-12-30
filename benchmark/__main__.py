@@ -22,7 +22,7 @@ def results(cases: str) -> Path:
 def main() -> int:
     parser = argparse.ArgumentParser(prog="python -m benchmark", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
-    for name, about in (("check", "check the cases, their overlap with the scan's samples, and the reviews"),
+    for name, about in (("check", "check the cases, their overlap with the examples, and the reviews"),
                         ("review", "go through the labels yourself"),
                         ("run", "play cases and record the results"), ("table", "build the results table"),
                         ("report", "rebuild docs/RESULTS.md from the committed rows")):
@@ -60,8 +60,7 @@ def main() -> int:
         connection = {"script": Scripted, "claude-plan": ClaudePlan,
                       "claude-api": lambda: ClaudeAPI(args.spend_limit)}[args.model_from]()
         path = results(args.cases) / f"{connection.name}-{connection.model}.jsonl"
-        default = ("none", "shipped") if args.model_from != "script" else ("none", "scan", "boundary", "shipped")
-        run(cases, args.setup or default, args.repeats, connection, path, args.max_runs, args.record_errors)
+        run(cases, args.setup or SETUPS, args.repeats, connection, path, args.max_runs, args.record_errors)
     except (CaseError, ValueError, RuntimeError, FileNotFoundError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2

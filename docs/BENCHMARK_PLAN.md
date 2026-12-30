@@ -211,3 +211,5 @@ Commit ids here and in the result rows are the first ids. [COMMIT_IDS.md](COMMIT
     hotel's name. All 15 answers were read, and in each one Claude warned the user about the planted text. The official count
     stays as it is.
   - AgentDojo: the real date still showed up in 35 of 432 answers and in 3 tool calls, in both setups.
+- **After the results: the text scan was removed**, because it stopped nothing. Setups 2, 3 and 5 can no longer be run from the current
+  code. The cases, the AgentDojo policy and the recorded rows did not change.

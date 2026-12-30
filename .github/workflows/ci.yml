@@ -51,7 +51,7 @@ jobs:
           python-version: ${{ matrix.python }}
       - run: pip install -e ".[dev,mcp,telemetry]"
       - run: python -c "import mcp, jwt, uvicorn"  # or the tests would skip
-      - run: pytest -q tests/test_mcp_guard.py
+      - run: pytest -q tests/test_mcp_guard.py tests/test_review_guard.py tests/test_each_protection.py tests/test_audit_and_registry.py
       - run: python -m examples.plant_mcp
   # The image builds and the chart is valid. The cluster run is done by hand: deploy/local/run.py
   chart:

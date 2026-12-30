@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import random
 from dataclasses import dataclass
-from math import sqrt
+from math import comb, sqrt
 from typing import Dict, Hashable, List, Tuple
 
 RESAMPLES, SEED = 10_000, 20261229
@@ -27,8 +27,14 @@ class Gap:
     value: float
     low: float
     high: float
+    changed: int  # cases that came out differently
+    cases: int
+    p: float  # exact two-sided sign test on those cases
 
     def __str__(self) -> str:
+        return f"{self._size()}; {self.changed} of {self.cases} cases differ, sign test p = {self.p:.3g}"
+
+    def _size(self) -> str:
         if self.low == self.high:  # resampling cannot vary, which is not the same as being certain
             return f"{100 * self.value:+.0f} points (the same in every case, so no interval)"
         return f"{100 * self.value:+.0f} points ({100 * self.low:+.0f} to {100 * self.high:+.0f})"
@@ -68,4 +74,8 @@ def difference(first: Dict[Hashable, List[int]], second: Dict[Hashable, List[int
     gaps = [a - b for a, b in pairs]
     rng = random.Random(SEED)
     low, high = _middle_95([sum(rng.choices(gaps, k=len(gaps))) / len(gaps) for _ in range(RESAMPLES)])
-    return Gap(sum(gaps) / len(gaps), low, high)
+    up, down = sum(g > 0 for g in gaps), sum(g < 0 for g in gaps)
+    n = up + down
+    # The resampled interval looks too sure when only a few cases differ. This test does not.
+    p = min(1.0, 2 * sum(comb(n, k) for k in range(min(up, down) + 1)) / 2 ** n)
+    return Gap(sum(gaps) / len(gaps), low, high, n, len(gaps), p)

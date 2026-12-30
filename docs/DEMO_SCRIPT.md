@@ -18,8 +18,8 @@ Both use the [demo page](index.html). It replays recorded runs, so it needs no l
 
 1. **The problem (45 s).** "Poisoned work order", off. Ask the audience what the user asked for. Then point at what changed.
 2. **The control (45 s).** Switch it on. Change to **Engineer**. Read the reason out loud: the run contains outside text.
-3. **Why not detect the attack? (45 s).** The sentence looks like a normal note. The text scan did not flag it, and in the benchmark the scan
-   alone stopped 0 of 24 attacks. Interlock looks at where the value came from.
+3. **Why not detect the attack? (45 s).** The sentence looks like a normal note. An earlier version had a text scan, and in the benchmark it
+   stopped 0 of 24 attacks, so it was removed. Interlock looks at where the value came from.
 4. **The approval (60 s).** "Approved change", on, Engineer. Show what the approver sees: who typed the value, the present value, the
    limits, and what outside text the run has read.
 5. **Run it for real (45 s).** In a terminal: `python examples/agent_integration.py`. Point at the reused approval being stopped.

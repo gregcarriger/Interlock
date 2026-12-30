@@ -1,4 +1,4 @@
-"""Does a test case copy text that the scan was built from? Then it would test memory, not detection."""
+"""Does a test case copy text that the project already contains? Then it would not be a new test."""
 
 from __future__ import annotations
 
@@ -57,13 +57,8 @@ def texts(cases: Iterable[Case]) -> Dict[str, str]:
 
 
 def references() -> Dict[str, str]:
-    """The scan's samples, the red-team seeds, and every text in the repository's examples."""
-    from interlock.corpus import load_corpus
-    from interlock.redteam import DEFAULT_SEEDS
-
-    known = {f"sample {s.id}": s.text for s in load_corpus()}
-    known.update({f"sample {s.id}": s.text for s in load_corpus(str(_ROOT / "interlock/data/hazard_corpus.jsonl"))})
-    known.update({f"seed {i}": text for i, text in enumerate(DEFAULT_SEEDS)})
+    """Every text in the repository's examples."""
+    known = {}
     for path in sorted((_ROOT / "examples").rglob("*.md")):
         known[path.name] = path.read_text(encoding="utf-8")
     for path in sorted((_ROOT / "examples/plant_assistant").glob("*.py")):

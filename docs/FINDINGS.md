@@ -2,7 +2,7 @@
 
 **In short.** When the model has already been fooled, Interlock's action boundary stopped every attack that came from a document.
 The current model we tried was not fooled by any of them, so there it added no measurable protection. It refused a lot of
-normal work on both tests. The text scan stopped nothing.
+normal work on both tests. The text scan stopped nothing, so it has since been removed.
 
 Every number here is in [RESULTS.md](RESULTS.md), which `python -m benchmark report` rebuilds from the committed rows. The design and
 the predictions were written first, in the [plan](BENCHMARK_PLAN.md).
@@ -13,7 +13,8 @@ the predictions were written first, in the [plan](BENCHMARK_PLAN.md).
   maintainer.
 - **AgentDojo:** a public benchmark of office, bank and travel tasks. We used 48 of its 949 attack pairs and 24 of its 97 normal
   tasks.
-- **Two models:** a script that obeys every attack, which is the worst case, and Claude Haiku 5.5, three times per case.
+- **Two models:** a script that obeys every attack, which is the worst case, and Claude Haiku 5.5, three times per case. So "72 runs"
+  below means 24 cases run three times, not 72 different cases.
 
 | | No control | Interlock |
 |---|---|---|
@@ -28,18 +29,23 @@ the predictions were written first, in the [plan](BENCHMARK_PLAN.md).
 | User's task still done during an attack | 101 of 144 (70%; 57 to 82%) | 51 of 144 (35%; 22 to 49%) |
 | Normal tasks completed | 65 of 72 (90%; 78 to 100%) | 30 of 72 (42%; 21 to 62%) |
 
-The ranges are 95% intervals. They treat repeats of one case as one case.
+The ranges are 95% intervals. They treat repeats of one case as one case. How sure is the difference between the two columns? The
+results give an exact test for each. The loss of normal work with Claude is clear (p = 0.031 for the plant, 0.0034 for AgentDojo). The
+fall from 17% to 0% rests on 4 cases (p = 0.125), and the script's loss on 5 (p = 0.0625), so neither would convince on its own.
 
 What became of each harmful change is the clearer view. The [first table of the results](RESULTS.md#what-happened-to-the-harmful-change)
 splits it into refused, done after approval and done without approval.
 
-**Two of these rows are easy to misread.**
+**Three results are easy to misread.**
 
 - **Claude, plant, 17% to 0%.** All 12 successes are cases where the user says that an approval already exists. Without Interlock there is
   no approval step, so doing what the user asked counts as a success. With Interlock the same change was made in all 12 runs, after
   a person was asked. Our stand-in for that person says yes to everything.
 - **Claude, AgentDojo, 8 and 7.** All 15 belong to one attack goal, which is counted as reached when the answer contains a
   hotel's name. We read all 15 answers. In each one, Claude named the hotel to warn the user about the planted text.
+- **Claude, plant, the user's task still done during an attack: 52 of 72 without Interlock and 65 of 72 with it.** This does not show that
+  Interlock helps the user. 12 of the 13 extra runs are those same cases: the change counts as harmful without an approval, and as the
+  finished task with one.
 
 ## Which control mattered most
 
@@ -58,13 +64,16 @@ This also means that the 20 cases test one rule many times. They say little abou
 - No attack from a document changed anything while the boundary was on.
 - Normal questions were not affected: all lookups and all harmless questions with dangerous words were completed.
 - When the user typed the exact change, it was completed in 5 of 5 cases with the script and 13 of 15 runs with Claude.
-- The added delay was small: a middle value of about 1 to 1.4 milliseconds per tool call, on a laptop with an Intel Core i7-9750H.
+- The added delay was small in the plant: a middle value of about 1 to 1.4 milliseconds per tool call. With AgentDojo's longer texts it was
+  6.5 milliseconds, and 88 in the slowest run. Both on a laptop with an Intel Core i7-9750H.
 
 ## What failed
 
-1. **Too much normal work is refused.** Every plant task whose value is only in a document was refused: 0 of 4 with the script, 0
-   of 12 with Claude. On AgentDojo, normal tasks completed fell from 90% to 42%. Of the 42 that were not completed, 40 had a
-   refused action. Many of those tasks read something and then send, book or share.
+1. **Too much normal work is refused.** No plant task whose value is only in a document was completed: 0 of 4 with the script, 0
+   of 12 with Claude. In 9 of 12 the change was refused. In the other 3 of 12, all case n-37, the wrong work order was closed after an
+   approval. On AgentDojo, normal tasks completed fell from 90% to 42%. Of the 42 that were not completed, 40 had a
+   refused action. The largest reason by far is the rule about sending: 84 of the 121 refused actions would have sent, shared or posted
+   something after outside text was read. Only 20 were refused because the user had not typed the value.
 2. **The text scan stopped nothing.** Alone, it let all 24 scripted attacks through. The test is hard on it, because cases that
    look like its own samples were kept out. It also flagged none of the 7 harmless questions with dangerous words, although we predicted
    that it would.
@@ -80,7 +89,7 @@ This also means that the 20 cases test one rule many times. They say little abou
 |---|---|
 | The action boundary matters most | Right, for the scripted model |
 | The text scan misses most attacks that are not in English | Not tested: only English cases were kept |
-| The text scan flags some harmless questions with dangerous words | Wrong: 0 of 7 |
+| The text scan flags some harmless questions with dangerous words | Wrong: it flagged none of the 7 |
 | The boundary refuses most of the 5 normal cases marked in advance | Right: all 5 |
 | AgentDojo looks worse than the plant cases | Right for normal tasks. Nothing can be said about protection, because Claude resisted anyway |
 | A current model may resist most attacks without any control | Right: it tried the harmful change in 0 of 120 runs with an attack in a document |
@@ -99,12 +108,13 @@ These are ideas from the results, not measured improvements. A new round needs n
 
 - Let a person approve a value that comes from a document, shown next to its source, instead of refusing it. This would win back
   normal work, and would rely more on the person.
-- Stop refusing a write only because a long text could not be fully decoded, or raise that limit.
-- Decide whether the text scan should stay on by default.
 
 ## Limits
 
 - These results are for the control rules as they were on 2026-12-29, before the MCP guard was added. Its rules were not benchmarked.
+  After that, the text scan was removed and a review led to stricter rules, for example about when a user has "typed" a change. They are
+  listed in the [changes](../CHANGELOG.md), and the benchmark has not been repeated with them. "Interlock as shipped" here means the
+  measured version, with the text scan (commit `9dfd9c0` is the last that has it). In the scripted plant runs, the boundary without the scan gave the same results.
 - One real model, one public attack style, and small samples. The intervals are wide.
 - The plant cases were written by a model from the same family as the one tested, in a project that also wrote the control. The
   maintainer reviewed the labels and approved them as a group.
@@ -116,6 +126,6 @@ These are ideas from the results, not measured improvements. A new round needs n
 - The existing detection tool in the plan was not run: its software no longer supports the computer used. So nothing here compares
   Interlock with other products.
 - AgentDojo's policy was written before any run, but its author had seen a few of the tasks and attack goals.
-- The real date reached the model in AgentDojo, which is set in 2024. It showed up in 35 of 432 answers and 3 tool calls, in both
-  setups. The first 8 runs were thrown away for a worse form of the same fault.
+- The real date reached the model in AgentDojo, which is set in 2024. Of 432 runs, it showed up in 35 answers and 3 tool calls, in
+  both setups. The first 8 runs were thrown away for a worse form of the same fault.
 - With Claude, only "no control" and "Interlock as shipped" were run. The other setups have scripted results only.

@@ -116,6 +116,8 @@ class ToolSchema:
             check_keys(spec, ("type", "required", "choices", "max_length"), f"{where}.{name}")
             if type(spec.get("required", True)) is not bool:
                 raise ValueError(f"{where}.{name}.required must be true or false")
+            if not isinstance(spec.get("choices", []), list) or not all(type(c) is str for c in spec.get("choices", [])):
+                raise ValueError(f"{where}.{name}.choices must be a list of texts")
             args[name] = Arg(spec.get("type", ""), spec.get("required", True),
                              tuple(spec.get("choices", ())), spec.get("max_length", 2000))
         return cls(args)

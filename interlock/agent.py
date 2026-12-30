@@ -13,6 +13,8 @@ from interlock.approval import ALREADY_USED
 from interlock.boundary import BoundaryDenied
 from interlock.schema import finite_number
 
+MAY_HAVE_RUN = "The action may already have run once: check the plant before doing anything else"
+
 
 @dataclass(frozen=True)
 class Limits:
@@ -88,9 +90,14 @@ def carry_out(run: Any, name: str, arguments: dict, approval: Optional[str] = No
     except BoundaryDenied as stopped:
         attempt.reason = stopped.result.reasons[-1]
         if ALREADY_USED in attempt.reason:
-            attempt.reason += ". The action may already have run once: check the plant before doing anything else"
+            attempt.reason += f". {MAY_HAVE_RUN}"
     except Exception as exc:  # the tool itself failed; GuardedRun has recorded the text as untrusted
         attempt.outcome, attempt.reason = "failed", f"{type(exc).__name__}: {exc}"
+        started = getattr(run, "started", "read")
+        if started == "write":  # no answer is not the same as no change
+            attempt.reason += ". The change may have been made: check the plant before trying again"
+        elif started is None:
+            attempt.reason += ". This came before the tool, so nothing was run"
     else:
         attempt.outcome, attempt.reason = "ran", "approved" if approval else "allowed"
     return attempt

@@ -18,7 +18,7 @@ def approve(tool="set_setpoint", arguments=None, ranges=None, person="olivia", a
                           ranges=ranges, person=person, approver=approver, **kwargs)
 
 
-def decide(tool, args, *, matching=False, policy=None, context="", provenance=OPERATOR, current=170.0, **kwargs):
+def decide(tool, args, *, matching=False, policy=None, provenance=OPERATOR, current=170.0, **kwargs):
     """Decision for an authenticated operator who holds a valid approval.
 
     By default the approval is for one change: TIC-101 to between 150 and 200.
@@ -26,5 +26,5 @@ def decide(tool, args, *, matching=False, policy=None, context="", provenance=OP
     test can stop it.
     """
     token = approve(tool, args) if matching else approve(arguments={"tag": "TIC-101"}, ranges={"value": (150, 200)})
-    call = ToolCall(tool, args, context=context, provenance=provenance, authorization=token, person="olivia")
+    call = ToolCall(tool, args, provenance=provenance, authorization=token, person="olivia")
     return boundary(policy, current, **kwargs).evaluate(call).action.value

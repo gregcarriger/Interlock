@@ -9,7 +9,7 @@
 so a sentence in a work order cannot change a plant by itself.**
 
 - **Result:** a script that obeys every attack made 20 of 20 harmful changes planted in documents. With Interlock, 0 of 20.
-- **Cost:** a real model, Claude Haiku 5.5, finished 55 of 72 normal plant tasks. Without Interlock, 72 of 72.
+- **Cost:** a real model, Claude Haiku 5.5, finished 55 of 72 runs of normal plant tasks. Without Interlock, 72 of 72.
 - **Use it when** an agent reads text from others, can change something, and a wrong change costs more than a refused one.
 
 **[See the demo](https://gregcarriger.github.io/Interlock/)** (recorded runs, nothing to install) · [Try it](#try-it) · [Limits](#what-it-does-not-stop)
@@ -35,8 +35,9 @@ The person was simulated and said yes to everything. Interlock makes sure that s
 ## What it costs
 
 Interlock refuses useful work too. These are normal tasks with no attack, done by a real model, Claude Haiku 5.5.
+Each row is 24 tasks, run three times.
 
-| Normal tasks completed | Without Interlock | With Interlock |
+| Runs completed | Without Interlock | With Interlock |
 |---|---|---|
 | Plant tasks | 72 of 72 | 55 of 72 |
 | Office, bank and travel tasks (AgentDojo) | 65 of 72 | 30 of 72 |
@@ -52,7 +53,7 @@ This is a research project on synthetic data. It has not been deployed or indepe
 
 ```bash
 git clone https://github.com/gregcarriger/Interlock && cd Interlock
-python3 -m venv .venv && .venv/bin/pip install -e .
+python3 -m venv .venv && .venv/bin/pip install .
 .venv/bin/python examples/agent_integration.py
 ```
 
@@ -72,8 +73,8 @@ flowchart TD
 
 Plain code decides, never the language model.
 
-- **Origin.** After the agent reads outside text, it may only make a change that the user typed.
-- **Approval.** Signed, used once, and only for that action, value and person.
+- **Origin.** After the agent reads outside text, a person is asked only about a change that the user typed. Any other is refused.
+- **Approval.** Signed, used once, and only for that action, person and value, or a range that the approver chose.
 - **Limits.** Range, step size and safety-critical tags. No approval overrides them.
 - **When in doubt, no.** Unknown tools, odd arguments and failed checks are refused.
 
@@ -94,7 +95,7 @@ The [threat model](THREAT_MODEL.md) has the full list.
 
 | | |
 |---|---|
-| **Results** | [Findings](docs/FINDINGS.md) · [All numbers](docs/RESULTS.md) · [Benchmark plan](docs/BENCHMARK_PLAN.md) · [Development tests](docs/DEVELOPMENT_TESTS.md) |
+| **Results** | [Findings](docs/FINDINGS.md) · [All numbers](docs/RESULTS.md) · [Benchmark plan](docs/BENCHMARK_PLAN.md) |
 | **Design** | [Specification](SPEC.md) · [Threat model](THREAT_MODEL.md) · [Control map for OWASP, MITRE ATLAS and NIST](docs/CONTROL_MAP.md) |
 | **Use** | [Library and command line](docs/USAGE.md) · [MCP guard](docs/MCP.md) · [Local cluster](docs/RUNNING.md) · [Demo scripts](docs/DEMO_SCRIPT.md) |
 | **Project** | [Problems found in the first version](docs/AUDIT.md) · [Roadmap](TODO.md) |
