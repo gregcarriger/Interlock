@@ -1,0 +1,12 @@
+# Only for one test, for a few seconds. It adds the second service to network_policies in sandbox.yaml. If the sandbox can then reach
+# it, the earlier refusal came from the policy and not from a broken network.
+other_service:
+  name: other-service-control
+  endpoints:
+    - host: other-service.lab-other.svc.cluster.local
+      port: 8000
+      protocol: rest
+      enforcement: enforce
+      access: read-only
+  binaries:
+    - path: /usr/local/bin/python3.12

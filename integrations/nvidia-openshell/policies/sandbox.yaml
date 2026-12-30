@@ -1,0 +1,31 @@
+# What the agent's process may touch. OpenShell enforces it. Everything not listed is refused.
+# Schema: https://docs.nvidia.com/openshell/v0.1.15/how-it-works/policies/schema
+version: 1
+
+filesystem_policy:
+  include_workdir: false
+  read_only: [/usr, /lib, /lib64, /bin, /etc, /proc, /dev/urandom, /app, /tmp]
+  read_write: [/sandbox, /dev/null]  # /sandbox is the scratch area
+
+landlock:
+  compatibility: hard_requirement  # no sandbox at all, rather than one without these file rules
+
+network_policies:
+  interlock_guard:
+    name: interlock-guard
+    endpoints:
+      - host: guard.interlock.svc.cluster.local
+        port: 8000
+        path: /mcp
+        protocol: mcp
+        enforcement: enforce
+        mcp:
+          versions: ["2026-07-28"]
+        # Every tool name passes here on purpose. Who may use which tool, on which record, and whether a person approved it
+        # is decided by Interlock. This layer cannot see users, arguments or approvals.
+        rules:
+          - allow: {method: server/discover}
+          - allow: {method: tools/list}
+          - allow: {method: tools/call}
+    binaries:
+      - path: /usr/local/bin/python3.12

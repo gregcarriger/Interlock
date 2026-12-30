@@ -1,0 +1,16 @@
+{
+  "openshell": "0.1.15",
+  "openshell_chart": "oci://quay.io/ai-openshell/charts/openshell",
+  "openshell_chart_digest": "sha256:4667a76d7d7b1aa545c9e4caeca405c97cea64deef71742c079204c152f4dd1e",
+  "openshell_images": {
+    "gateway": "quay.io/ai-openshell/gateway:0.1.15@sha256:a04bc83d26f4c8d33c911d3933611fc468db1769e6221ac0256f56c720619c82",
+    "supervisor": "quay.io/ai-openshell/supervisor:0.1.15@sha256:98c60b037187a12fbe8cb5a19cf005f5891e82d911b717c865fa50d01dd98460",
+    "sandbox": "quay.io/ai-openshell/sandbox:0.1.15@sha256:89ee836d5b95da3a4faeca95cab257872a371f392ff2b2dc8d0d7b431cb3be4d"
+  },
+  "openshell_cli_url": "https://github.com/ai-openshell/openshell/releases/download/v0.1.15/openshell-x86_64-unknown-linux-musl.tar.gz",
+  "openshell_cli_sha256": "b1b12974b9f3b63b369208f69277717999321179cb1332fdff98ee7abec6efd7",
+  "agent_sandbox_url": "https://github.com/kubernetes-sigs/agent-sandbox/releases/download/v1.0.15/sandbox.yaml",
+  "agent_sandbox_sha256": "6a53e333b2215da7e80ae64e540b19186ce4fe077faa49588964b36742aa48ac",
+  "agent_sandbox_image": "registry.k8s.io/agent-sandbox/agent-sandbox-controller:v1.0.15",
+  "kind_node": "kindest/node:v1.36.1"
+}
