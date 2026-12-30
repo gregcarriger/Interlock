@@ -1,7 +1,7 @@
 A local run, not a cloud deployment. Synthetic plant and made-up people.
-date:    2026-12-29 23:24 UTC
+date:    2026-12-30 01:35 UTC
 place:   one kind cluster with one node, on a Darwin x86_64 computer
-commit:  ce69cca
+commit:  94a52f1
 version: Kubernetes v1.36.1, grafana/otel-lgtm:0.44.0
 cost:    0. No cloud service and no language model was used
 
@@ -33,8 +33,8 @@ cost:    0. No cloud service and no language model was used
 
 4. The guard restarts
   as expected: the log is still whole
-      [OK] 165 entries, none changed or missing
-head: 165 c0d4a08c80489d9e0f4ab5f905bfe80132bbfc5deede6de588e4d3477913e48f
+      [OK] 7 entries, none changed or missing
+head: 7 3ba710fa6ba39fb6ca0a139fb92a8a6d68a497bfc3432f4d5eeec77442928a4b
   as expected: the plant
       180.0
 
@@ -46,15 +46,15 @@ head: 165 c0d4a08c80489d9e0f4ab5f905bfe80132bbfc5deede6de588e4d3477913e48f
 
 6. The alert for repeated denied changes
   as expected: 8 denied changes in a row
-      firing after 12 s
+      firing after 7 s
 
 7. One approved change as a trace. No person, token or argument is in it
-      0.0 ms  +  64.4 ms  tools/call set_setpoint  {'interlock.decision': 'allow', 'interlock.rule': 'allowed', 'interlock.write': True, 'gen_ai.tool.name': 'set_setpoint'}
-     13.7 ms  +   7.6 ms  MCP send server/discover  
-     21.9 ms  +   5.3 ms  MCP send tools/list  
-     37.6 ms  +   3.9 ms  MCP send tools/call read_tag  
-     42.8 ms  +   3.4 ms  MCP send tools/call read_tag  
-     54.3 ms  +   4.4 ms  MCP send tools/call set_setpoint  
+      0.0 ms  +  58.0 ms  tools/call set_setpoint  {'interlock.decision': 'allow', 'interlock.rule': 'allowed', 'interlock.write': True, 'gen_ai.tool.name': 'set_setpoint'}
+     14.5 ms  +   7.0 ms  MCP send server/discover  
+     21.9 ms  +   3.4 ms  MCP send tools/list  
+     30.7 ms  +   5.9 ms  MCP send tools/call read_tag  
+     37.9 ms  +   3.5 ms  MCP send tools/call read_tag  
+     48.4 ms  +   4.0 ms  MCP send tools/call set_setpoint  
 
 8. The monitoring is down
   as expected: a read
@@ -68,7 +68,7 @@ head: 165 c0d4a08c80489d9e0f4ab5f905bfe80132bbfc5deede6de588e4d3477913e48f
   as expected: the plant, after making room
       180.0
   as expected: the lasting log
-      [OK] 177 entries, none changed or missing
-head: 177 9ba2f9aede8ef27eebd701c152a4636a84700bf9dcf3b4d3c4e5a67f88adf9f6
+      [OK] 19 entries, none changed or missing
+head: 19 1377aaed3e27392ad35e4bde55698c4c5ad4080d3842a50aa3ae4bd44b244bec
 
 everything as expected
