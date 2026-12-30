@@ -67,6 +67,11 @@ every framework needs (limits, one guarded attempt, how a run ends). The adapter
   sentence. Otherwise the call is refused, because the text may be what is asking. `review()` applies this rule. `execute()` does not
   ask anyone: it runs what a signed approval permits.
   Outbound tools are never offered in such a run.
+- **A value from a document.** Off by default. For a tool named in the policy's `document_value_tools`, a person is also asked when the
+  user asked to change that tag and left the value open, and a document in the run gives that number. It must not belong to another
+  known tag, or stand in a sentence with "not" or "never". If the user gave the tag any number, the document cannot replace it. The tool
+  may only set one tag to one value, so the limits always apply. The approver sees that the user did not type the value, the user's
+  sentence, and the words around the value in each document, on one line and without hidden characters.
 - **What they see.** The exact action, the reason, where each value came from, the present value, the limits,
   and which untrusted text the run has read.
 - **Pausing.** The graph state is saved to SQLite before the pause. After an approval the call goes back

@@ -34,7 +34,7 @@ jobs:
       - run: pip install -e ".[dev,langgraph,claude,anthropic]"
       - run: python -c "import langgraph, claude_agent_sdk, anthropic"  # or the tests would skip
       - run: pytest -q tests/test_langgraph_agent.py tests/test_claude_agent.py tests/test_plant_scenarios.py
-      - run: pytest -q tests/test_benchmark_runs.py
+      - run: pytest -q tests/test_benchmark_runs.py tests/test_document_values.py
       - run: python -m examples.plant_assistant
       - run: python -m benchmark check && python -m benchmark run && python -m benchmark table
   # The guard in front of an MCP server, over real HTTP on this machine.

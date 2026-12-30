@@ -12,7 +12,8 @@
 - Interlock has not been compared with a detection tool. Benchmark setup 5 was not run, and has been removed with the text scan.
 - The benchmark has not been repeated since the rules changed. See the [changes](CHANGELOG.md).
 - The benchmark has not been repeated with the MCP guard.
-- After untrusted text is read, normal changes are refused unless the user typed the exact target and value.
+- After untrusted text is read, normal changes are refused unless the user typed the exact target and value. A policy can let a person
+  decide about a value from a document. That has only been checked with a script and cases seen before, not benchmarked.
 
 ## Rules
 - Synthetic data only. No real plant data, systems or configurations.

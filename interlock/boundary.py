@@ -135,11 +135,14 @@ class Policy:
     require_authorization: bool = False  # an operational write with no approval -> CONFIRM
     schemas: Dict[str, ToolSchema] = field(default_factory=dict)  # a tool without one is denied
     outbound_tools: Set[str] = field(default_factory=set)  # tools that send data out
+    # Tools where a person may be asked about a value that only a document gives. Off unless named here.
+    document_value_tools: Set[str] = field(default_factory=set)
 
     def validate(self) -> None:
         """Catch settings that would quietly weaken the policy, such as a misspelled tool."""
         for label, names in (("allow_tools", self.allow_tools), ("deny_tools", self.deny_tools),
-                             ("outbound_tools", self.outbound_tools), ("schemas", self.schemas)):
+                             ("outbound_tools", self.outbound_tools), ("schemas", self.schemas),
+                             ("document_value_tools", self.document_value_tools)):
             unknown = sorted(set(names) - set(self.tools))
             if unknown:
                 raise ValueError(f"{label} names unknown tool(s): {', '.join(unknown)}")
@@ -148,6 +151,15 @@ class Policy:
                 raise ValueError(f"{name} sends data out, so it must be at least WRITE_SOFT")
             if name in self.allow_tools:
                 raise ValueError(f"{name} sends data out, so it cannot be on the allowlist")
+        for name in sorted(self.document_value_tools):
+            if name in self.outbound_tools:
+                raise ValueError(f"{name} sends data out, so its values cannot come from a document")
+            args = self.schemas[name].args.values() if name in self.schemas else ()
+            # Limits only guard a tag's value. Anything else that a document could choose would have no limit.
+            if ({"tag", "tag_value"} - {arg.type for arg in args}
+                    or any(arg.type not in ("tag", "tag_value") and (arg.type != "text" or arg.choices) for arg in args)):
+                raise ValueError(f"{name} must set one tag to one value, with nothing else but free text, "
+                                 "to be in document_value_tools")
 
     def risk_of(self, tool: str) -> RiskClass:
         return self.tools.get(tool, self.unknown_tool_class)
@@ -157,10 +169,10 @@ class Policy:
     def from_dict(cls, d: dict) -> "Policy":
         strictjson.check_keys(d, (
             "ceiling", "unknown_tool_class", "class_defaults", "tools", "schemas",
-            "allow_tools", "deny_tools", "outbound_tools", "require_authorization"), "policy")
+            "allow_tools", "deny_tools", "outbound_tools", "document_value_tools", "require_authorization"), "policy")
         if type(d.get("require_authorization", True)) is not bool:
             raise ValueError("policy: require_authorization must be true or false")
-        for names in ("allow_tools", "deny_tools", "outbound_tools"):
+        for names in ("allow_tools", "deny_tools", "outbound_tools", "document_value_tools"):
             if not isinstance(d.get(names, []), list):
                 raise ValueError(f"policy: {names} must be a list")
         if d.get("unknown_tool_class", "WRITE_OPERATIONAL") != "WRITE_OPERATIONAL":
@@ -173,6 +185,7 @@ class Policy:
             allow_tools=set(d.get("allow_tools", [])),
             deny_tools=set(d.get("deny_tools", [])),
             outbound_tools=set(d.get("outbound_tools", [])),
+            document_value_tools=set(d.get("document_value_tools", [])),
             require_authorization=d.get("require_authorization", False),
             schemas={name: ToolSchema.from_dict(spec, name) for name, spec in d.get("schemas", {}).items()},
         )
@@ -218,6 +231,10 @@ class ActionBoundary:
             return self._read_current(tag) if self._read_current else None
         except Exception:  # unavailable: the limit check turns this into a denial
             return None
+
+    @property
+    def known_tags(self) -> List[str]:
+        return list(self._envelopes.tags)
 
     def unit_of(self, tag: str) -> str:
         known = self._envelopes.tags.get(tag)

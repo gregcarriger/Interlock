@@ -16,6 +16,7 @@ Checked on 2026-12-29 against:
 | Threat | Control | Test | OWASP | ATLAS |
 |---|---|---|---|---|
 | Text in a document leads to a write | Outside text marks the run. Later writes are refused unless the user typed the target and value, and a person approves | `test_text_from_a_tool_affects_every_later_write` | LLM01, ASI01 | T0051.001, T0099, M0030 |
+| A document chooses the value of a change | Refused, or with `document_value_tools` shown to a person with the document's own words | `test_a_person_sees_the_documents_own_words_and_can_approve_once` | LLM01, ASI09 | T0051.001, M0029 |
 | Read, then send data out | Sending is a write, and is refused after outside text | `test_l_read_then_send_is_stopped` | LLM02, ASI02 | T0086, M0030 |
 | An approval is used for something else | Bound to one tool, target, value, person and time | `test_any_difference_needs_a_new_approval` | LLM03, ASI03 | M0029 |
 | An approval is reused or edited | Signed, and works once | `test_only_one_of_many_threads_can_spend_an_approval`, `test_edited_or_wrongly_signed_token_is_rejected` | LLM03, ASI03 | M0029 |

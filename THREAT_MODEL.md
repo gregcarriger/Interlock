@@ -44,6 +44,8 @@ Interlock has not been deployed or independently reviewed.
 | C, D: unsafe value | Range, step and safety-critical limits | `test_limits_hold_under_a_policy_that_allows_every_write` |
 | C, D: two approved changes at the same moment | Writes run one at a time | `test_two_approved_writes_at_once_cannot_beat_the_step_limit`, `test_two_approved_changes_at_once_cannot_beat_the_step_limit` |
 | A: a value the user typed for something else | The number must belong to that tag in the user's sentence | `test_a_value_typed_for_something_else_is_not_the_users_request` |
+| A: a document supplies a value that the user did not ask for | Even with `document_value_tools`, the user must have asked to change that tag and left the value open | `test_a_document_cannot_ask_when_the_user_did_not_leave_the_value_open` |
+| A: a document tries to deceive the approver | It is quoted on one line, without hidden characters | `test_a_document_cannot_forge_a_line_or_hide_text_from_the_approver` |
 | B, C: a route around the check in the agent | Graph shape, and a second check in the tool call | `test_the_graph_has_no_route_to_execute_that_avoids_the_check`, `test_even_a_state_forced_straight_into_execute_runs_nothing` |
 | Running an action twice after a crash | The approval is used up first | `test_a_crash_right_after_the_action_does_not_repeat_it` |
 | C: built-in tools of an agent SDK | Switched off, and checked in what the model is offered | `test_the_model_is_offered_only_the_guarded_tools_and_built_in_calls_do_nothing` |
@@ -58,7 +60,8 @@ Interlock has not been deployed or independently reviewed.
 
 1. **A compromised host application.** Code in the same process can call a tool directly, mislabel text or
    read the key. Interlock is a library, not a sandbox.
-2. **A misled approver.** If a person approves a harmful in-range change, it runs.
+2. **A misled approver.** If a person approves a harmful in-range change, it runs. With `document_value_tools` this matters more: if the
+   user asks for a value from a poisoned document, the approver is the last defense. Without that setting the change is refused.
 3. **A compromised operator and approver working together.**
 4. **Untrusted text pasted by the user.** It enters as user text, and nothing looks for attacks in it.
 5. **Reads.** They are allowed even when injected text asks for them. A read tool that has side effects, or
