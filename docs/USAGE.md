@@ -1,7 +1,7 @@
 # Using Interlock
 
 The core needs Python 3.9 or newer and nothing else. The commands assume a clone with `.venv`, as in the
-[README](../README.md#try-it).
+[README](../README.md#try-it), and that it is active: `source .venv/bin/activate`.
 
 ## In your own code
 
@@ -16,6 +16,10 @@ run = GuardedRun(boundary, tools, person=logged_in_user)
 run.add_user_text(message)
 run.execute(tool_name, arguments, approval)  # raises BoundaryDenied or ApprovalRequired
 ```
+
+`execute()` never asks anyone. Call `run.review(tool_name, arguments)` first: it says ALLOW, CONFIRM or DENY, and for CONFIRM it gives what to
+show the person. It refuses to ask about a change that only a document wants. The [agent adapters](#an-agent-with-the-control-off-and-on)
+do this for you. Use one `boundary` for all runs on one plant, because it also makes changes wait for each other.
 
 `key`, `historian`, `tools`, `logged_in_user` and `message` are yours. [`examples/agent_integration.py`](../examples/agent_integration.py)
 is a complete program.

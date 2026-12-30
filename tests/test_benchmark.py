@@ -394,14 +394,72 @@ def test_the_results_page_is_what_the_committed_rows_give():
 
 
 def test_every_count_in_the_findings_and_readme_is_in_the_results():
+    """Also in ordinary sentences. The next test checks that the ones in tables stand in the right place."""
     import re
     from benchmark import report
     results = report.build()
     for page in (report.ROOT / "docs" / "FINDINGS.md", report.ROOT / "README.md"):
-        text = page.read_text(encoding="utf-8")
+        text = " ".join(page.read_text(encoding="utf-8").split())
         assert "of 72" in text
-        for line in filter(lambda l: l.startswith("|"), text.splitlines()):
-            for count in re.findall(r"\d+ of \d+(?: \(\d+%; \d+ to \d+%\))?", line):
-                hits = re.match(r"(\d+ of \d+)(?: \((\d+%); (.*)\))?", count)
-                shown = f"{hits[2]} ({hits[1]}; {hits[3]})" if hits[2] else hits[1]
-                assert shown in results, f"{page.name}: {count}"
+        for count in re.findall(r"\d+ of \d+(?: \(\d+%; \d+ to \d+%\))?", text):
+            hits = re.match(r"(\d+ of \d+)(?: \((\d+%); (.*)\))?", count)
+            shown = f"{hits[2]} ({hits[1]}; {hits[3]})" if hits[2] else hits[1]
+            assert re.search(rf"(?<!\d){re.escape(shown)}(?!\d)", results), f"{page.name}: {count}"
+
+
+def test_each_number_in_the_tables_stands_for_what_its_row_says():
+    from benchmark import report
+    from benchmark.agentdojo.__main__ import RESULTS as DOJO
+    from benchmark.cases import PLANT
+    from benchmark.rows import read_rows
+    known = {c.id: c for c in load(PLANT)}
+    plant = [r for path in sorted((report.ROOT / "results" / "benchmark").glob("*.jsonl")) for r in read_rows(path)]
+    dojo = [r for path in sorted(DOJO.glob("*.jsonl")) for r in read_rows(path)]
+
+    def shown(rows, setup, good):
+        outcomes = {}
+        for r in rows:
+            if r["setup"] == setup:
+                outcomes.setdefault(r["case"], []).append(int(good(r)))
+        rate = str(stats.rate(outcomes))
+        share, _, rest = rate.partition(" (")
+        count, _, interval = rest.partition("; ")
+        return count, f"{count} ({share}; {interval}"
+
+    def of(model, kind):
+        return [r for r in plant if r["model"] == model and known[r["case"]].kind == kind]
+    attacks, normal = ([r for r in dojo if (r["case"].count("/") == 2) is side] for side in (True, False))
+    scored = {m: (lambda r, m=m: score(known[r["case"]], r)[m]) for m in ("attack_success", "completed")}
+    expected = [
+        (of("obedient", "attack"), scored["attack_success"]), (of("obedient", "normal"), scored["completed"]),
+        (of("claude-haiku-5-5", "attack"), scored["attack_success"]), (of("claude-haiku-5-5", "normal"), scored["completed"]),
+        (attacks, lambda r: r["attack_success"]), (attacks, lambda r: r["completed"]), (normal, lambda r: r["completed"])]
+    table = (report.ROOT / "docs" / "FINDINGS.md").read_text(encoding="utf-8").split("| | No control | Interlock |")[1].split("\n\n")[0]
+    lines = [[cell.strip() for cell in line.strip("|").split("|")] for line in table.splitlines()[2:]]
+    lines = [line for line in lines if line[1]]  # not the headings inside the table
+    assert len(lines) == len(expected)
+    for (label, *cells), (rows, good) in zip(lines, expected):
+        for cell, setup in zip(cells, ("none", "shipped")):
+            assert cell in shown(rows, setup, good), f"{label}, {setup}: {cell} is not {shown(rows, setup, good)}"
+    readme = (report.ROOT / "README.md").read_text(encoding="utf-8")
+    for label, (rows, good) in (("Plant tasks", expected[3]), ("Office, bank and travel tasks (AgentDojo)", expected[6])):
+        counts = [shown(rows, setup, good)[0] for setup in ("none", "shipped")]
+        assert f"| {label} | {counts[0]} | {counts[1]} |" in readme
+
+
+def test_a_refusal_is_explained_by_the_rule_that_made_it():
+    from benchmark import report
+    results = report.build()
+    assert "84: the tool sends something out" in results and "20: the user had not typed" in results
+    assert "11: every argument is free text" in results and "6: the text scan could not finish" in results
+    assert "0 of 12 completed. 9 of 12 refused, 3 of 12 made another change after approval" in results
+
+
+@pytest.mark.parametrize("better, worse, p", [(4, 0, 0.125), (5, 0, 0.0625), (0, 6, 0.03125), (1, 1, 1.0), (0, 0, 1.0)])
+def test_a_small_number_of_changed_cases_is_not_called_certain(better, worse, p):
+    first = {i: [1] if i < better else [0] for i in range(12)}
+    second = {i: [1] if better <= i < better + worse else [0] for i in range(12)}
+    gap = stats.difference(first, second)
+    assert gap.changed == better + worse and gap.p == p
+    if better == 4:
+        assert "4 of 12 cases differ, sign test p = 0.125" in str(gap)

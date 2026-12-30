@@ -10,6 +10,10 @@ The first release. Version 0.1.0 was never published as a package.
 - **A benchmark** with its [findings](docs/FINDINGS.md), including what Interlock costs.
 - **A guard in front of any MCP server**: permissions per user and agent, detection of changed tools, an approval service that only
   people can use, a kill switch, and an audit log that shows tampering. See [docs/MCP.md](docs/MCP.md).
+- **Fixes after a review** by several AI agents, which is not an independent review. The main one: two approved changes sent at the same
+  moment could together pass the step limit, in the library and in the guard. Also: when a user has "typed" a change is judged more strictly
+  and the approver sees the sentence, a stopped approver's approvals no longer count, and only known people can ask for one. The
+  benchmark was run before these changes.
 - **A Helm chart**, traces, metrics, a dashboard and an alert, tried in a [local cluster](docs/RUNNING.md).
 - **A demo page** that replays recorded runs.
 

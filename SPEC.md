@@ -33,7 +33,8 @@ model ──name, arguments──▶ GuardedRun.execute()
 | 8 | Write above the policy ceiling | DENY |
 | 9 | Any other write | Allowlist or class default, raised to CONFIRM when unsure |
 
-Every rule that can deny an approved write comes before rule 7. No approval can override 1 to 6.
+Every rule that can deny an approved write comes before rule 7. No approval can override rules 1 to 4 or 6. Rule 5 is the one that an
+approval can answer: it must say that the approver knew about the outside text. Rule 8 does not apply to a tool on the allowlist.
 
 ## Parts
 
@@ -47,9 +48,11 @@ Every rule that can deny an approved write comes before rule 7. No approval can 
   code that handles only denials still stops.
 - **Provenance** (`runtime.py`). Derived from where text entered the run. User text is added by the
   host. Everything else, including tool output and error messages, is untrusted. Numbers are not,
-  because they cannot carry instructions. The mark never clears within a run.
+  because they do not read as instructions. The mark never clears within a run.
 - **Limits** (`envelope.py`). Range, step size and safety-critical tags. The step limit needs the
-  present value from a trusted reader. If the reader fails, the write is denied.
+  present value from a trusted reader. If the reader fails, the write is denied. Writes through one boundary run one at a time, from the
+  check to the end of the tool, so two approved changes cannot both be checked against the old value. Share one boundary between all
+  runs on one plant. Several processes need a lock of their own.
 - **Text scan** (`engine.py`). Pattern rules, decoding and an optional similarity check. It can stop a
   write but never permits one. It has known misses and false alarms.
 - **Outbound tools.** A tool that sends data out must be at least a soft write and cannot be on the
@@ -62,14 +65,17 @@ every framework needs (limits, one guarded attempt, how a run ends). The adapter
 
 - **When a person is asked.** Only about an action that an approval could permit, so never about one the
   limits forbid. If the run has read untrusted text, a person is asked only when the user typed the exact tag,
-  identifier and number themself. Otherwise the call is refused, because the text may be what is asking.
+  identifier and number themself, with the number given to that tag. "Set TIC-101 to 120 and FIC-203 to 215" does not ask for 215 on
+  TIC-101, and "do not set TIC-101 to 215" asks for nothing. This is a rule about words, not understanding, so the approver also sees the
+  sentence. Otherwise the call is refused, because the text may be what is asking. `review()` applies this rule. `execute()` does not
+  ask anyone: it runs what a signed approval permits.
   Outbound tools are never offered in such a run.
 - **What they see.** The exact action, the reason, where each value came from, the present value, the limits,
   and which untrusted text the run has read.
 - **Pausing.** The graph state is saved to SQLite before the pause. After an approval the call goes back
   through the check, never straight to the tool.
 - **Never twice.** A framework may repeat a step after a crash. The approval is already used by then, so the
-  repeat is refused, and the model is told that the action may already have run.
+  repeat is refused, and the model is told that the action may already have run. A write that needed no approval is not repeated either.
 - **Limits.** Model calls, active time, tokens and cost, checked before each model call. A run can pass the
   token or cost limit by the call in progress. An unknown cost counts as over the limit.
 - **Claude Agent SDK.** The check is inside each tool, so the SDK's permission settings are not relied on.
